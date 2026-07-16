@@ -18,3 +18,8 @@ apps/api/data/
 # Local credential scratch — never commit
 deploy/login.json
 .env.bak.*
+
+# Separate project that lives in this tree for convenience but is NOT part of
+# TimeBlock. deploy.sh runs `git add -A`; without this it would be committed
+# here and pushed to a public repo. Do not remove.
+/finance_newsletter_analyser/
