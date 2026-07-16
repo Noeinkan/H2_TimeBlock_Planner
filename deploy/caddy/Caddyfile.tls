@@ -1,0 +1,5 @@
+{$DOMAIN} {
+  email {$ADMIN_EMAIL}
+  encode gzip
+  reverse_proxy web:8080
+}

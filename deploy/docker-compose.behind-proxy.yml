@@ -1,0 +1,52 @@
+services:
+  api:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+    env_file:
+      - ../.env
+    environment:
+      DB_PATH: /data/db.sqlite
+      TZ: Europe/London
+    volumes:
+      - tb_data:/data
+    networks:
+      - tb_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  web:
+    build:
+      context: ../apps/web
+      dockerfile: Dockerfile
+    ports:
+      # Host port 8090 -> container :8080. 8080 was already taken on the VPS
+      # by another tool, so we publish on 8090 instead. The container still
+      # listens on 8080 internally — only the host mapping changed.
+      # Bound to 0.0.0.0 so the dashboard is reachable publicly on :8090.
+      # This is HTTP only (no TLS) — fine for a quick smoke test on a
+      # single-user personal app. Put a reverse proxy + TLS in front before
+      # using this long-term.
+      - "8090:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - tb_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  tb_net:
+    driver: bridge
+
+volumes:
+  tb_data:

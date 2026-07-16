@@ -1,0 +1,164 @@
+from datetime import datetime
+from typing import Any, Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.models import BlockCategory, BlockStatus
+
+
+def _truncate_to_minute(dt: Any) -> Any:
+    """Drop sub-minute seconds so snap-aligned client datetimes (which may carry
+    `datetime.now()` noise) round down to whole minutes before overlap/duration
+    checks. Returns the value unchanged when it's not a datetime."""
+    if isinstance(dt, datetime) and (dt.second != 0 or dt.microsecond != 0):
+        return dt.replace(second=0, microsecond=0)
+    return dt
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=16)
+
+
+class BlockOut(BaseModel):
+    id: int
+    day_id: int
+    start_utc: datetime
+    end_utc: datetime
+    title: str
+    category: BlockCategory
+    notes: str
+    status: BlockStatus
+
+    model_config = {"from_attributes": True}
+
+
+class BlockCreate(BaseModel):
+    date: str
+    start_utc: datetime
+    end_utc: datetime
+    # Contract: titles are optional. Front-end defaults to "New block" but the
+    # server treats empty as a valid (untitled) block. Capped at 200 chars to
+    # keep DB rows bounded.
+    title: str = Field(default="", max_length=200)
+    category: BlockCategory = BlockCategory.shallow
+    notes: str = ""
+
+    @field_validator("start_utc", "end_utc", mode="after")
+    @classmethod
+    def _whole_minute(cls, v: Any) -> Any:
+        return _truncate_to_minute(v)
+
+
+class BlockUpdate(BaseModel):
+    start_utc: Optional[datetime] = None
+    end_utc: Optional[datetime] = None
+    title: Optional[str] = Field(default=None, max_length=200)
+    category: Optional[BlockCategory] = None
+    notes: Optional[str] = None
+    status: Optional[BlockStatus] = None
+    # Optional cross-day move (B3). Validated by `_validate_date` in routers.
+    date: Optional[str] = None
+
+    @field_validator("start_utc", "end_utc", mode="after")
+    @classmethod
+    def _whole_minute(cls, v: Any) -> Any:
+        return _truncate_to_minute(v)
+
+
+class RedrawRequest(BaseModel):
+    date: str
+    from_utc: datetime
+
+
+class TopPriorityOut(BaseModel):
+    id: int
+    position: int
+    text: str
+    done: bool
+    completed_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class TopPriorityCreate(BaseModel):
+    text: str
+    position: Optional[int] = None
+
+
+class TopPriorityUpdate(BaseModel):
+    text: Optional[str] = None
+    done: Optional[bool] = None
+    position: Optional[int] = None
+
+
+class InboxItemOut(BaseModel):
+    id: int
+    text: str
+    created_at: datetime
+    triaged_at: Optional[datetime] = None
+    promoted_block_id: Optional[int] = None
+
+    model_config = {"from_attributes": True}
+
+
+class InboxCreate(BaseModel):
+    text: str
+
+
+class InboxPromote(BaseModel):
+    start_utc: datetime
+    end_utc: datetime
+    title: Optional[str] = None
+    category: BlockCategory = BlockCategory.shallow
+
+
+class ShutdownInfo(BaseModel):
+    done: bool
+    at: Optional[datetime] = None
+
+
+class DayBundle(BaseModel):
+    date: str
+    blocks: list[BlockOut]
+    top_priorities: list[TopPriorityOut]
+    inbox: list[InboxItemOut]
+    notes: str
+    grateful: str
+    shutdown: ShutdownInfo
+
+
+class DayUpdate(BaseModel):
+    notes: Optional[str] = None
+    grateful: Optional[str] = None
+
+
+class ShutdownRequest(BaseModel):
+    confirmed: bool = True
+
+
+class ShutdownResponse(BaseModel):
+    ok: bool
+    warnings: list[str]
+    streak: int
+
+
+class StatsDay(BaseModel):
+    date: str
+    planned: float
+    done: float
+    shutdown: bool
+
+
+class StatsResponse(BaseModel):
+    range: str
+    deep_hours_planned: float
+    deep_hours_done: float
+    shutdown_days: int
+    streak: int
+    by_day: list[StatsDay]

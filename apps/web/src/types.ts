@@ -1,0 +1,56 @@
+export type BlockCategory = "deep" | "shallow" | "break" | "meeting" | "buffer";
+export type BlockStatus = "planned" | "in_progress" | "done" | "partial" | "skipped";
+
+export interface Block {
+  id: number;
+  day_id: number;
+  start_utc: string;
+  end_utc: string;
+  title: string;
+  category: BlockCategory;
+  notes: string;
+  status: BlockStatus;
+}
+
+export interface TopPriority {
+  id: number;
+  position: number;
+  text: string;
+  done: boolean;
+  completed_at: string | null;
+}
+
+export interface InboxItem {
+  id: number;
+  text: string;
+  created_at: string;
+  triaged_at: string | null;
+  promoted_block_id: number | null;
+}
+
+export interface DayBundle {
+  date: string;
+  blocks: Block[];
+  top_priorities: TopPriority[];
+  inbox: InboxItem[];
+  notes: string;
+  grateful: string;
+  shutdown: { done: boolean; at: string | null };
+}
+
+export interface StatsResponse {
+  range: string;
+  deep_hours_planned: number;
+  deep_hours_done: number;
+  shutdown_days: number;
+  streak: number;
+  by_day: { date: string; planned: number; done: number; shutdown: boolean }[];
+}
+
+export const CATEGORY_COLORS: Record<BlockCategory, string> = {
+  deep: "bg-deep",
+  shallow: "bg-shallow",
+  break: "bg-break",
+  meeting: "bg-meeting",
+  buffer: "bg-buffer",
+};

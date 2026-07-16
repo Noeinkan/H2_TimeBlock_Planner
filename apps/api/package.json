@@ -1,0 +1,10 @@
+{
+  "name": "@tb/api",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/ensure-venv.mjs && node scripts/run-uvicorn.mjs",
+    "dev": "node scripts/ensure-venv.mjs && node scripts/run-uvicorn.mjs --reload",
+    "test": "node scripts/ensure-venv.mjs && node scripts/run-pytest.mjs",
+    "lint": "echo \"no lint configured\""
+  }
+}
