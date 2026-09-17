@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, CornerDownLeft, GripVertical, Inbox } from "lucide-react";
+import { CalendarPlus, Check, CornerDownLeft, GripVertical, Inbox } from "lucide-react";
 import type { InboxItem } from "../../types";
 import { api, errorMessage } from "../../api/client";
 import { useToast } from "../toast/toastContext";
@@ -9,9 +9,14 @@ interface CaptureInboxProps {
   date: string;
   items: InboxItem[];
   onChange: (items: InboxItem[]) => void;
+  /** Turn the item into a block in the next free slot. */
+  onSchedule?: (item: InboxItem) => void;
 }
 
-export function CaptureInbox({ date, items, onChange }: CaptureInboxProps) {
+/** DOM id of the capture field, focused by the "c" shortcut. */
+export const QUICK_CAPTURE_ID = "quick-capture";
+
+export function CaptureInbox({ date, items, onChange, onSchedule }: CaptureInboxProps) {
   const toast = useToast();
   const [text, setText] = useState("");
   const open = items.filter((i) => !i.triaged_at);
@@ -52,6 +57,7 @@ export function CaptureInbox({ date, items, onChange }: CaptureInboxProps) {
       </div>
       <div className="relative">
         <input
+          id={QUICK_CAPTURE_ID}
           className="input pr-9"
           placeholder="Quick capture, press Enter"
           aria-label="Quick capture"
@@ -85,6 +91,17 @@ export function CaptureInbox({ date, items, onChange }: CaptureInboxProps) {
               >
                 <GripVertical className="h-4 w-4 shrink-0 text-zinc-300 group-hover:text-zinc-400" aria-hidden />
                 <span className="min-w-0 flex-1 break-words leading-snug">{i.text}</span>
+                {onSchedule && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon btn-sm h-7 w-7 shrink-0 text-zinc-400"
+                    aria-label={`Schedule "${i.text}" in the next free slot`}
+                    title="Schedule in the next free slot"
+                    onClick={() => onSchedule(i)}
+                  >
+                    <CalendarPlus className="h-4 w-4" aria-hidden />
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-ghost btn-icon btn-sm h-7 w-7 shrink-0 text-zinc-400"
@@ -98,7 +115,7 @@ export function CaptureInbox({ date, items, onChange }: CaptureInboxProps) {
             ))}
           </ul>
           <p className="mt-2 hidden text-[11px] text-zinc-400 lg:block">
-            Drag an item onto the schedule to turn it into a block.
+            Drag an item onto the schedule, or use the calendar button, to turn it into a block.
           </p>
         </>
       )}

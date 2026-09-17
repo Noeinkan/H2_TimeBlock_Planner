@@ -63,7 +63,7 @@ export function BlockCard({
       role="button"
       tabIndex={0}
       aria-label={`${title}, ${time}, ${CATEGORY_LABELS[block.category]}, ${STATUS_LABELS[block.status]}`}
-      className={`group absolute left-14 right-2 sm:right-3 overflow-hidden rounded-md border text-left shadow-sm transition-colors touch-none select-none focus-visible:z-10 ${style.card} ${statusClass}`}
+      className={`group absolute left-14 right-2 sm:right-3 overflow-hidden rounded-md border text-left shadow-sm transition-colors touch-pan-y select-none focus-visible:z-10 ${style.card} ${statusClass}`}
       style={{ top: top + GAP_PX / 2, height: h }}
       data-block=""
       data-testid={`block-${block.id}`}
@@ -132,8 +132,9 @@ export function BlockCard({
         aria-label="Delete block"
         title="Delete block"
         // Hidden until hover so it doesn't crowd short blocks; always reachable
-        // by keyboard focus.
-        className={`absolute right-1 z-10 flex h-5 w-5 items-center justify-center rounded text-zinc-500 opacity-0 transition hover:bg-white/80 hover:text-red-600 focus:opacity-100 group-hover:opacity-100 ${tiny ? "top-1/2 -translate-y-1/2" : "top-1"}`}
+        // by keyboard focus. Removed on touch screens, where an invisible
+        // target in the corner would catch taps meant to open the block.
+        className={`absolute right-1 z-10 flex h-5 w-5 [@media(hover:none)]:hidden items-center justify-center rounded text-zinc-500 opacity-0 transition hover:bg-white/80 hover:text-red-600 focus:opacity-100 group-hover:opacity-100 ${tiny ? "top-1/2 -translate-y-1/2" : "top-1"}`}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();

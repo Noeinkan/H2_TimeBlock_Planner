@@ -1,13 +1,18 @@
-import { useCallback, useMemo, useState } from "react";
-import { RotateCcw } from "lucide-react";
-import type { Block } from "../../types";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { CheckCheck, Plus } from "lucide-react";
+import type { Block, InboxItem } from "../../types";
 import { api, errorMessage } from "../../api/client";
 import { blockMinutes, formatDuration } from "../../lib/blocks";
+import { londonDateStr, minutesFromMidnightLondon, parseUtc } from "../../lib/tz";
+import { useNow } from "../../hooks/useNow";
 import { useToast } from "../toast/toastContext";
+import { Dialog } from "../ui/Dialog";
 import { INBOX_DRAG_TYPE, type InboxDragPayload } from "../SidePanel/inboxDrag";
 import { BlockCard, GhostBlock } from "./Block";
 import { EditBlockDialog } from "./EditBlockDialog";
+import { findFreeSlot } from "./freeSlot";
 import { HourRangeControl } from "./HourRangeControl";
+import { NowLine } from "./NowLine";
 import { minutesToY, pxPerMinute, yToMinutes as yToMin } from "./snap";
 import { useBlockPersistence } from "./useBlockPersistence";
 import { useHourRange } from "./useHourRange";
@@ -18,6 +23,16 @@ const CLICK_BLOCK_MINUTES = 60;
 const HOUR_HEIGHT_PX = 80;
 /** Space above the first hour line so its label isn't cut off. */
 const GRID_TOP_PAD_PX = 12;
+/** Where a new block goes on a day other than today when nothing says otherwise. */
+const DEFAULT_START_MINUTE = 9 * 60;
+
+/** Actions the header, keyboard shortcuts and side panel can trigger on the grid. */
+export interface ScheduleGridHandle {
+  /** Create a block in the next free slot and open it for editing. */
+  addBlock: () => void;
+  /** Turn an inbox item into a block in the next free slot. */
+  scheduleInboxItem: (item: InboxItem) => void;
+}
 
 interface ScheduleGridProps {
   date: string;
@@ -26,6 +41,7 @@ interface ScheduleGridProps {
   /** An inbox item was dropped on the grid and became this block. */
   onInboxPromoted?: (itemId: number, block: Block) => void;
   refresh?: () => Promise<void> | void;
+  ref?: Ref<ScheduleGridHandle>;
 }
 
 export function ScheduleGrid({
@@ -34,12 +50,17 @@ export function ScheduleGrid({
   onBlocksChange,
   onInboxPromoted,
   refresh,
+  ref,
 }: ScheduleGridProps) {
   const toast = useToast();
-  const hours = useHourRange();
+  const now = useNow();
+  const isToday = date === londonDateStr(now);
+  const nowMinute = isToday ? minutesFromMidnightLondon(now.toISOString()) : null;
+  const hours = useHourRange(blocks, nowMinute);
   const { startHour, endHour } = hours;
   const [selectedBlock, setSelectedBlock] = useState<Block | null>(null);
   const [dropActive, setDropActive] = useState(false);
+  const [confirmRedraw, setConfirmRedraw] = useState(false);
   const persistence = useBlockPersistence({ date, blocks, onBlocksChange, refresh });
 
   const gridHeight = (endHour - startHour) * HOUR_HEIGHT_PX;
@@ -67,6 +88,46 @@ export function ScheduleGrid({
     onTooShort: () => toast.show("Block too short — drag at least one slot", { kind: "error" }),
   });
 
+  const nextFreeSlot = () => {
+    const from = nowMinute ?? DEFAULT_START_MINUTE;
+    const slot = findFreeSlot(persistence.blocksRef.current, from);
+    if (!slot) toast.show("No free slot left in this day", { kind: "error" });
+    return slot;
+  };
+
+  const addBlock = async () => {
+    const slot = nextFreeSlot();
+    if (!slot) return;
+    const created = await persistence.create(slot.start, slot.end);
+    if (created) setSelectedBlock(created);
+  };
+
+  const scheduleInboxItem = async (item: InboxItem) => {
+    const slot = nextFreeSlot();
+    if (!slot) return;
+    const block = await persistence.promote(item.id, item.text, slot.start, slot.end);
+    if (!block) return;
+    onInboxPromoted?.(item.id, block);
+    setSelectedBlock(block);
+  };
+
+  useImperativeHandle(ref, () => ({ addBlock, scheduleInboxItem }));
+
+  // Open each day scrolled to where the action is: the current time today,
+  // otherwise the first block.
+  const firstBlockMinute = blocks.length ? Math.min(...blocks.map((b) => blockMinutes(b).start)) : null;
+  const scrollTarget = nowMinute ?? firstBlockMinute;
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    const el = drag.containerRef.current;
+    if (!el || scrolledFor.current === date) return;
+    scrolledFor.current = date;
+    if (scrollTarget == null) return;
+    el.scrollTop = Math.max(0, toY(scrollTarget) - 1.25 * HOUR_HEIGHT_PX);
+    // Only on arrival at a date: later block edits must not yank the scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, scrollTarget]);
+
   const hourMarks = useMemo(() => {
     const marks: number[] = [];
     for (let h = startHour; h <= endHour; h++) marks.push(h * 60);
@@ -83,11 +144,18 @@ export function ScheduleGrid({
     ? (blocks.find((b) => b.id === selectedBlock.id) ?? selectedBlock)
     : null;
 
+  // Same rule as POST /api/blocks/redraw: planned blocks that already started.
+  const redrawable = blocks.filter((b) => b.status === "planned" && parseUtc(b.start_utc) < now);
+  const canRedraw = date <= londonDateStr(now);
+
   const redraw = async () => {
+    setConfirmRedraw(false);
     try {
       const bundle = await api.redraw(date, new Date().toISOString());
       onBlocksChange(bundle.blocks);
-      toast.show("Plan redrawn from now");
+      toast.show(`Closed out ${redrawable.length} past ${redrawable.length === 1 ? "block" : "blocks"}`, {
+        kind: "success",
+      });
     } catch (e) {
       toast.show(errorMessage(e, "Could not redraw the plan"), { kind: "error" });
     }
@@ -104,6 +172,14 @@ export function ScheduleGrid({
     const block = await persistence.promote(item.id, item.text, startMin, startMin + CLICK_BLOCK_MINUTES);
     if (block) onInboxPromoted?.(item.id, block);
   };
+
+  // Touch presses scroll the grid instead of dragging; a tap still creates or
+  // opens a block. Dragging blocks is for mouse and pen.
+  const forPointer =
+    (handler: (e: React.PointerEvent) => void) => (e: React.PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      handler(e);
+    };
 
   return (
     <section className="card flex h-full min-h-0 flex-col overflow-hidden" aria-label="Schedule">
@@ -122,28 +198,47 @@ export function ScheduleGrid({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <HourRangeControl
-            startHour={startHour}
-            endHour={endHour}
-            error={hours.error}
-            onStartChange={hours.applyStart}
-            onEndChange={hours.applyEnd}
-          />
+          <div className="hidden md:block">
+            <HourRangeControl
+              mode={hours.mode}
+              startHour={startHour}
+              endHour={endHour}
+              error={hours.error}
+              onModeChange={hours.setMode}
+              onStartChange={hours.applyStart}
+              onEndChange={hours.applyEnd}
+            />
+          </div>
+          {canRedraw && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() =>
+                redrawable.length
+                  ? setConfirmRedraw(true)
+                  : toast.show("Nothing to close out: no planned blocks have started yet")
+              }
+              title="Give every planned block that has already started an outcome"
+            >
+              <CheckCheck className="h-3.5 w-3.5" aria-hidden />
+              <span className="sr-only sm:not-sr-only">Redraw from now</span>
+            </button>
+          )}
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={redraw}
-            title="Move unfinished blocks so the rest of the plan starts from now"
+            className="btn btn-primary btn-sm"
+            onClick={() => void addBlock()}
+            title="Add a block in the next free slot (N)"
           >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-            <span className="sr-only sm:not-sr-only">Redraw from now</span>
+            <Plus className="h-3.5 w-3.5" aria-hidden />
+            <span className="sr-only sm:not-sr-only">Add block</span>
           </button>
         </div>
       </header>
 
       <div
         ref={drag.containerRef}
-        className={`scroll-thin relative min-h-[400px] flex-1 overflow-y-auto touch-none transition-colors ${dropActive ? "bg-indigo-50/60" : ""}`}
+        className={`scroll-thin relative min-h-[400px] flex-1 overflow-y-auto touch-pan-y transition-colors ${dropActive ? "bg-indigo-50/60" : ""}`}
         data-testid="schedule-grid"
         onPointerMove={drag.handlePointerMove}
         onPointerUp={drag.handlePointerUp}
@@ -169,10 +264,7 @@ export function ScheduleGrid({
         <div className="relative cursor-cell" style={{ height: gridHeight + GRID_TOP_PAD_PX * 2 }}>
           {hourMarks.map((m) => (
             <div key={m} aria-hidden>
-              <div
-                className="absolute left-14 right-0 border-t border-zinc-200"
-                style={{ top: toY(m) }}
-              />
+              <div className="absolute left-14 right-0 border-t border-zinc-200" style={{ top: toY(m) }} />
               <span
                 className="absolute left-0 w-12 -translate-y-1/2 pr-2 text-right text-[11px] font-medium text-zinc-400 tabular"
                 style={{ top: toY(m) }}
@@ -188,6 +280,21 @@ export function ScheduleGrid({
             </div>
           ))}
 
+          {nowMinute != null && nowMinute >= startHour * 60 && nowMinute <= endHour * 60 && (
+            <NowLine
+              top={toY(nowMinute)}
+              gridTop={toY(startHour * 60)}
+              label={`${String(Math.floor(nowMinute / 60)).padStart(2, "0")}:${String(nowMinute % 60).padStart(2, "0")}`}
+            />
+          )}
+
+          {blocks.length === 0 && (
+            <div className="pointer-events-none absolute inset-x-14 top-1/3 flex flex-col items-center gap-1 text-center">
+              <p className="text-sm font-medium text-zinc-500">Nothing planned yet</p>
+              <p className="text-xs text-zinc-400">Click an hour to add a block, or drag to size it.</p>
+            </div>
+          )}
+
           {blocks.map((block) => {
             const { start, end } = blockMinutes(block);
             return (
@@ -198,18 +305,18 @@ export function ScheduleGrid({
                 height={(end - start) * pxPerMin}
                 onClick={() => setSelectedBlock(block)}
                 onDelete={() => persistence.remove(block)}
-                onPointerDownBody={(e) => {
+                onPointerDownBody={forPointer((e) => {
                   e.stopPropagation();
                   drag.handlePointerDown(e, "move", block.id, start, end);
-                }}
-                onPointerDownTop={(e) => {
+                })}
+                onPointerDownTop={forPointer((e) => {
                   e.stopPropagation();
                   drag.handlePointerDown(e, "resize-top", block.id, start, end);
-                }}
-                onPointerDownBottom={(e) => {
+                })}
+                onPointerDownBottom={forPointer((e) => {
                   e.stopPropagation();
                   drag.handlePointerDown(e, "resize-bottom", block.id, start, end);
-                }}
+                })}
               />
             );
           })}
@@ -239,6 +346,30 @@ export function ScheduleGrid({
           }}
         />
       )}
+
+      <Dialog
+        open={confirmRedraw}
+        onClose={() => setConfirmRedraw(false)}
+        title="Close out the day so far?"
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn btn-secondary" onClick={() => setConfirmRedraw(false)}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={redraw}>
+              Close out {redrawable.length}
+            </button>
+          </div>
+        }
+      >
+        <p className="text-sm leading-relaxed text-zinc-600">
+          {redrawable.length} planned {redrawable.length === 1 ? "block has" : "blocks have"} already started.
+          Blocks that have ended will be marked <strong className="text-zinc-900">Done</strong> and the one
+          running now <strong className="text-zinc-900">Partial</strong>, so the rest of the day starts clean.
+        </p>
+        <p className="mt-2 text-xs text-zinc-500">An outcome can't be changed once it is recorded.</p>
+      </Dialog>
     </section>
   );
 }

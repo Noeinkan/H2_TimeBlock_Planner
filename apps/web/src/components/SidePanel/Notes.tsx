@@ -29,7 +29,7 @@ export function NotesField({ date, field, label, icon, placeholder, value, onCha
   const pending = useRef<{ date: string; value: string } | null>(null);
   const mounted = useRef(true);
 
-  const flush = async () => {
+  const flush = async (keepalive = false) => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     const toSave = pending.current;
@@ -37,7 +37,7 @@ export function NotesField({ date, field, label, icon, placeholder, value, onCha
     pending.current = null;
     if (mounted.current) setSaveState("saving");
     try {
-      await api.updateDay(toSave.date, { [field]: toSave.value });
+      await api.updateDay(toSave.date, { [field]: toSave.value }, { keepalive });
       if (mounted.current) setSaveState("saved");
     } catch {
       if (mounted.current) setSaveState("error");
@@ -51,8 +51,13 @@ export function NotesField({ date, field, label, icon, placeholder, value, onCha
 
   useEffect(() => {
     mounted.current = true;
+    // Closing the tab or switching app on a phone: send what's pending with a
+    // request the browser finishes even after the page is gone.
+    const onPageHide = () => void flushRef.current(true);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
       mounted.current = false;
+      window.removeEventListener("pagehide", onPageHide);
     };
   }, []);
 

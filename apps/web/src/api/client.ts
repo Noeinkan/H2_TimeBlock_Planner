@@ -88,10 +88,12 @@ export const api = {
       body: JSON.stringify({ current_password, new_password }),
     }),
   getDay: (date: string) => request<DayBundle>(`/api/day/${date}`),
-  updateDay: (date: string, body: { notes?: string; grateful?: string }) =>
+  /** `keepalive` lets the request finish while the page is being closed. */
+  updateDay: (date: string, body: { notes?: string; grateful?: string }, options: { keepalive?: boolean } = {}) =>
     request<DayBundle>(`/api/day/${date}`, {
       method: "PUT",
       body: JSON.stringify(body),
+      keepalive: options.keepalive,
     }),
   createBlock: (body: Record<string, unknown>) =>
     request<Block>("/api/blocks", {

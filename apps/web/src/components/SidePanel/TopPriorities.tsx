@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Plus, Target } from "lucide-react";
+import { Check, Plus, Target, X } from "lucide-react";
 import type { TopPriority } from "../../types";
 import { api, errorMessage } from "../../api/client";
 import { useToast } from "../toast/toastContext";
@@ -15,7 +15,11 @@ const MAX_PRIORITIES = 3;
 export function TopPriorities({ date, items, onChange }: TopPrioritiesProps) {
   const toast = useToast();
   const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
+  const sorted = [...items].sort((a, b) => a.position - b.position);
   const doneCount = items.filter((p) => p.done).length;
+
+  const fail = (e: unknown, fallback: string) => toast.show(errorMessage(e, fallback), { kind: "error" });
 
   const add = async () => {
     const text = draft.trim();
@@ -25,7 +29,7 @@ export function TopPriorities({ date, items, onChange }: TopPrioritiesProps) {
       onChange([...items, p]);
       setDraft("");
     } catch (e) {
-      toast.show(errorMessage(e, "Could not add the priority"), { kind: "error" });
+      fail(e, "Could not add the priority");
     }
   };
 
@@ -34,7 +38,30 @@ export function TopPriorities({ date, items, onChange }: TopPrioritiesProps) {
       const updated = await api.updatePriority(date, p.id, { done: !p.done });
       onChange(items.map((i) => (i.id === p.id ? updated : i)));
     } catch (e) {
-      toast.show(errorMessage(e, "Could not update the priority"), { kind: "error" });
+      fail(e, "Could not update the priority");
+    }
+  };
+
+  const commitEdit = async () => {
+    if (!editing) return;
+    const original = items.find((i) => i.id === editing.id);
+    const text = editing.text.trim();
+    setEditing(null);
+    if (!original || !text || text === original.text) return;
+    try {
+      const updated = await api.updatePriority(date, original.id, { text });
+      onChange(items.map((i) => (i.id === original.id ? updated : i)));
+    } catch (e) {
+      fail(e, "Could not rename the priority");
+    }
+  };
+
+  const remove = async (p: TopPriority) => {
+    try {
+      await api.deletePriority(date, p.id);
+      onChange(items.filter((i) => i.id !== p.id));
+    } catch (e) {
+      fail(e, "Could not remove the priority");
     }
   };
 
@@ -52,8 +79,8 @@ export function TopPriorities({ date, items, onChange }: TopPrioritiesProps) {
         )}
       </div>
       <ol className="space-y-0.5">
-        {items.map((p) => (
-          <li key={p.id} className="flex items-start gap-3 rounded-lg px-1 py-1.5">
+        {sorted.map((p, index) => (
+          <li key={p.id} className="group flex items-start gap-3 rounded-lg py-1.5 pl-1 pr-0.5">
             <button
               type="button"
               role="checkbox"
@@ -66,13 +93,41 @@ export function TopPriorities({ date, items, onChange }: TopPrioritiesProps) {
                   : "border-zinc-300 text-zinc-500 hover:border-indigo-400 hover:text-indigo-600"
               }`}
             >
-              {p.done ? <Check className="h-3 w-3" strokeWidth={3} aria-hidden /> : p.position}
+              {p.done ? <Check className="h-3 w-3" strokeWidth={3} aria-hidden /> : index + 1}
             </button>
-            <span
-              className={`text-sm leading-5 ${p.done ? "text-zinc-400 line-through decoration-zinc-300" : "text-zinc-800"}`}
+            {editing?.id === p.id ? (
+              <input
+                autoFocus
+                className="-my-1 h-7 min-w-0 flex-1 rounded-md border border-indigo-400 px-2 text-sm outline-none ring-4 ring-indigo-500/10"
+                aria-label="Priority text"
+                value={editing.text}
+                onChange={(e) => setEditing({ id: p.id, text: e.target.value })}
+                onBlur={commitEdit}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") commitEdit();
+                  if (e.key === "Escape") setEditing(null);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className={`min-w-0 flex-1 cursor-text text-left text-sm leading-5 ${
+                  p.done ? "text-zinc-400 line-through decoration-zinc-300" : "text-zinc-800"
+                }`}
+                title="Click to edit"
+                onClick={() => setEditing({ id: p.id, text: p.text })}
+              >
+                {p.text}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label={`Remove "${p.text}"`}
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+              onClick={() => remove(p)}
             >
-              {p.text}
-            </span>
+              <X className="h-3.5 w-3.5" aria-hidden />
+            </button>
           </li>
         ))}
       </ol>

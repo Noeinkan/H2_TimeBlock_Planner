@@ -68,12 +68,12 @@ describe("NotesField", () => {
       await act(async () => {
         vi.advanceTimersByTime(900);
       });
-      expect(updateDay).toHaveBeenCalledWith("2026-07-01", { grateful: "sun" });
+      expect(updateDay).toHaveBeenCalledWith("2026-07-01", { grateful: "sun" }, { keepalive: false });
 
       fireEvent.change(screen.getByLabelText("Grateful for"), { target: { value: "sun and tea" } });
       rerender(<NotesField date="2026-07-02" field="grateful" label="Grateful for" value="" onChange={vi.fn()} />);
       await act(async () => {});
-      expect(updateDay).toHaveBeenLastCalledWith("2026-07-01", { grateful: "sun and tea" });
+      expect(updateDay).toHaveBeenLastCalledWith("2026-07-01", { grateful: "sun and tea" }, { keepalive: false });
     } finally {
       vi.useRealTimers();
     }

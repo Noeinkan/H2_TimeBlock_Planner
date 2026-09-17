@@ -1,49 +1,105 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { Block } from "../../types";
+import { blockMinutes } from "../../lib/blocks";
 
-const DEFAULT_START = 5;
-const DEFAULT_END = 23;
-const START_KEY = "tb_start_hour";
-const END_KEY = "tb_end_hour";
+/** Hours always shown in "fit" mode, so an empty day still looks like a workday. */
+const FIT_MIN_START = 7;
+const FIT_MIN_END = 19;
+const STORAGE_KEY = "tb_hour_range";
+// Keys from the earlier From/To number inputs, read once for migration.
+const LEGACY_START_KEY = "tb_start_hour";
+const LEGACY_END_KEY = "tb_end_hour";
 
-function readHour(key: string, fallback: number): number {
-  try {
-    const v = localStorage.getItem(key);
-    const n = v == null ? fallback : Number(v);
-    return Number.isInteger(n) && n >= 0 && n <= 24 ? n : fallback;
-  } catch {
-    return fallback;
-  }
+export type HourRangeMode = "fit" | "custom";
+
+interface Stored {
+  mode: HourRangeMode;
+  start: number;
+  end: number;
 }
 
-function writeHour(key: string, value: number) {
+const isHour = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 24;
+
+function load(): Stored {
+  const fallback: Stored = { mode: "fit", start: 5, end: 23 };
   try {
-    localStorage.setItem(key, String(value));
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const v = JSON.parse(raw) as Partial<Stored>;
+      if ((v.mode === "fit" || v.mode === "custom") && isHour(v.start) && isHour(v.end) && v.start < v.end) {
+        return v as Stored;
+      }
+    }
+    const legacyStart = Number(localStorage.getItem(LEGACY_START_KEY));
+    const legacyEnd = Number(localStorage.getItem(LEGACY_END_KEY));
+    if (localStorage.getItem(LEGACY_START_KEY) != null && isHour(legacyStart) && isHour(legacyEnd) && legacyStart < legacyEnd) {
+      return { mode: "custom", start: legacyStart, end: legacyEnd };
+    }
+  } catch {
+    /* blocked storage or bad JSON: use the default */
+  }
+  return fallback;
+}
+
+function save(value: Stored) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
   } catch {
     /* private mode or blocked storage: the range just won't persist */
   }
 }
 
-/** Visible hour window of the grid, remembered per browser. */
-export function useHourRange() {
-  const [startHour, setStartHour] = useState(() => readHour(START_KEY, DEFAULT_START));
-  const [endHour, setEndHour] = useState(() => readHour(END_KEY, DEFAULT_END));
+/** Smallest whole-hour window covering the working day, the blocks and (today) the current hour. */
+export function fitHours(blocks: Block[], nowMinute: number | null): { start: number; end: number } {
+  let start = FIT_MIN_START;
+  let end = FIT_MIN_END;
+  for (const b of blocks) {
+    const { start: s, end: e } = blockMinutes(b);
+    start = Math.min(start, Math.floor(s / 60));
+    end = Math.max(end, Math.ceil(e / 60));
+  }
+  if (nowMinute != null) {
+    start = Math.min(start, Math.floor(nowMinute / 60));
+    end = Math.max(end, Math.ceil((nowMinute + 1) / 60));
+  }
+  return { start: Math.max(0, start), end: Math.min(24, end) };
+}
+
+/**
+ * Visible hour window of the grid. "fit" follows the plan; "custom" is a fixed
+ * window. Remembered per browser.
+ */
+export function useHourRange(blocks: Block[], nowMinute: number | null) {
+  const [stored, setStored] = useState<Stored>(load);
   const [error, setError] = useState<string | null>(null);
 
-  const applyStart = (raw: number) => {
-    if (!Number.isFinite(raw) || raw < 0 || raw > 24) return setError("Start hour must be 0-24");
-    if (raw >= endHour) return setError("Start hour must be less than End hour");
+  const fitted = useMemo(() => fitHours(blocks, nowMinute), [blocks, nowMinute]);
+  const { start: startHour, end: endHour } = stored.mode === "fit" ? fitted : stored;
+
+  const update = (next: Stored) => {
+    setStored(next);
+    save(next);
+  };
+
+  const setMode = (mode: HourRangeMode) => {
     setError(null);
-    setStartHour(raw);
-    writeHour(START_KEY, raw);
+    // Switching to custom starts from what is on screen, not a stale window.
+    update(mode === "custom" ? { mode, start: startHour, end: endHour } : { ...stored, mode });
+  };
+
+  const applyStart = (raw: number) => {
+    if (!isHour(raw)) return setError("Start hour must be 0-24");
+    if (raw >= endHour) return setError("Start hour must be before the end hour");
+    setError(null);
+    update({ mode: "custom", start: raw, end: endHour });
   };
 
   const applyEnd = (raw: number) => {
-    if (!Number.isFinite(raw) || raw < 0 || raw > 24) return setError("End hour must be 0-24");
-    if (raw <= startHour) return setError("End hour must be greater than Start hour");
+    if (!isHour(raw)) return setError("End hour must be 0-24");
+    if (raw <= startHour) return setError("End hour must be after the start hour");
     setError(null);
-    setEndHour(raw);
-    writeHour(END_KEY, raw);
+    update({ mode: "custom", start: startHour, end: raw });
   };
 
-  return { startHour, endHour, error, applyStart, applyEnd };
+  return { mode: stored.mode, startHour, endHour, error, setMode, applyStart, applyEnd };
 }

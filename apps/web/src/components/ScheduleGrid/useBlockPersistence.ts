@@ -1,7 +1,7 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { api, ApiError, errorMessage } from "../../api/client";
 import type { Block, BlockCategory } from "../../types";
-import { utcFromLondonMinutes } from "../../lib/tz";
+import { londonDateOf, utcFromLondonMinutes } from "../../lib/tz";
 import { useToast } from "../toast/toastContext";
 import { blocksOverlap } from "./overlap";
 
@@ -21,6 +21,15 @@ export function useBlockPersistence({ date, blocks, onBlocksChange, refresh }: O
   const toast = useToast();
   const blocksRef = useRef<Block[]>(blocks);
   blocksRef.current = blocks;
+  const dateRef = useRef(date);
+  dateRef.current = date;
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   // Latest move request per block: a slow response to an earlier drag of the
   // same block must not snap it back over a newer position.
   const latestMove = useRef(new Map<number, number>());
@@ -113,12 +122,38 @@ export function useBlockPersistence({ date, blocks, onBlocksChange, refresh }: O
     }
   };
 
+  const restore = async (block: Block) => {
+    try {
+      const created = await api.createBlock({
+        date: londonDateOf(block.start_utc),
+        start_utc: block.start_utc,
+        end_utc: block.end_utc,
+        title: block.title,
+        category: block.category,
+        notes: block.notes,
+      });
+      // New blocks start as planned; every other status is one step from there.
+      const restored =
+        block.status === "planned"
+          ? created
+          : await api.updateBlock(created.id, { status: block.status });
+      // The grid may be showing another date by now, or be gone altogether.
+      if (alive.current && dateRef.current === londonDateOf(block.start_utc)) upsert(restored);
+      toast.show("Block restored", { kind: "success" });
+    } catch (e) {
+      toast.show(errorMessage(e, "Could not restore the block"), { kind: "error" });
+    }
+  };
+
   const remove = async (block: Block): Promise<boolean> => {
     try {
       await api.deleteBlock(block.id);
       const next = blocksRef.current.filter((b) => b.id !== block.id);
       blocksRef.current = next;
       onBlocksChange(next);
+      toast.show(`Deleted "${block.title || "Untitled"}"`, {
+        action: { label: "Undo", onClick: () => void restore(block) },
+      });
       return true;
     } catch (e) {
       toast.show(errorMessage(e, "Could not delete the block"), { kind: "error" });

@@ -1,5 +1,5 @@
 import { Heart, NotebookPen } from "lucide-react";
-import type { DayBundle } from "../../types";
+import type { DayBundle, InboxItem } from "../../types";
 import { TopPriorities } from "./TopPriorities";
 import { CaptureInbox } from "./CaptureInbox";
 import { NotesField } from "./Notes";
@@ -11,9 +11,16 @@ interface SidePanelProps {
   /** Merge these fields into the latest bundle (not the one rendered here). */
   onBundlePatch: (partial: Partial<DayBundle>) => void;
   onShutdownComplete: (streak: number) => void;
+  onScheduleInboxItem?: (item: InboxItem) => void;
 }
 
-export function SidePanel({ date, bundle, onBundlePatch, onShutdownComplete }: SidePanelProps) {
+export function SidePanel({
+  date,
+  bundle,
+  onBundlePatch,
+  onShutdownComplete,
+  onScheduleInboxItem,
+}: SidePanelProps) {
   return (
     <aside className="flex flex-col gap-3" aria-label="Day notes and priorities">
       <TopPriorities
@@ -21,7 +28,12 @@ export function SidePanel({ date, bundle, onBundlePatch, onShutdownComplete }: S
         items={bundle.top_priorities}
         onChange={(top_priorities) => onBundlePatch({ top_priorities })}
       />
-      <CaptureInbox date={date} items={bundle.inbox} onChange={(inbox) => onBundlePatch({ inbox })} />
+      <CaptureInbox
+        date={date}
+        items={bundle.inbox}
+        onChange={(inbox) => onBundlePatch({ inbox })}
+        onSchedule={onScheduleInboxItem}
+      />
       <NotesField
         date={date}
         field="notes"

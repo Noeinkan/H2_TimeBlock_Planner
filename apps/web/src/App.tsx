@@ -1,24 +1,47 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Keyboard, LogOut, MoreHorizontal } from "lucide-react";
 import { api, onUnauthorized } from "./api/client";
 import { Login } from "./components/Login";
 import { DateHeader } from "./components/DateHeader";
 import { MetricsBar } from "./components/MetricsBar";
 import { DaySkeleton, FullPageSpinner, LoadError } from "./components/LoadingStates";
-import { ScheduleGrid } from "./components/ScheduleGrid/ScheduleGrid";
+import { ScheduleGrid, type ScheduleGridHandle } from "./components/ScheduleGrid/ScheduleGrid";
+import { ShortcutsDialog, type ShortcutHelp } from "./components/ShortcutsDialog";
+import { QUICK_CAPTURE_ID } from "./components/SidePanel/CaptureInbox";
 import { SidePanel } from "./components/SidePanel/SidePanel";
 import { useToast } from "./components/toast/toastContext";
 import { LogoMark } from "./components/ui/LogoMark";
+import { Menu } from "./components/ui/Menu";
 import { useDayBundle } from "./hooks/useDayBundle";
+import { useKeyboardShortcuts, type ShortcutMap } from "./hooks/useKeyboardShortcuts";
 import { useStats } from "./hooks/useStats";
-import { londonDateStr } from "./lib/tz";
+import { formatShortDate } from "./lib/dates";
+import { addDays, londonDateStr } from "./lib/tz";
 
 type Tab = "schedule" | "side";
+
+const SHORTCUTS: ShortcutHelp[] = [
+  { keys: ["T"], label: "Go to today" },
+  { keys: ["←", "→"], label: "Previous / next day" },
+  { keys: ["N"], label: "New block in the next free slot" },
+  { keys: ["C"], label: "Capture a thought to the inbox" },
+  { keys: ["?"], label: "Show keyboard shortcuts" },
+];
+
+/** Letter shortcuts answer with Caps Lock on too. */
+function withUpperCase(map: ShortcutMap): ShortcutMap {
+  const out: ShortcutMap = { ...map };
+  for (const [key, fn] of Object.entries(map)) if (/^[a-z]$/.test(key)) out[key.toUpperCase()] = fn;
+  return out;
+}
 
 export default function App() {
   const toast = useToast();
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [date, setDate] = useState(londonDateStr());
   const [tab, setTab] = useState<Tab>(() => (window.location.hash === "#side" ? "side" : "schedule"));
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const gridRef = useRef<ScheduleGridHandle>(null);
 
   // Only fetch the day bundle when we know we have a session; this avoids
   // a 401 race that briefly renders "Not authenticated" inside the app shell.
@@ -29,6 +52,10 @@ export default function App() {
     const url = tab === "side" ? "#side" : window.location.pathname + window.location.search;
     window.history.replaceState(null, "", url);
   }, [tab]);
+
+  useEffect(() => {
+    document.title = authed ? `${formatShortDate(date)} · TimeBlock` : "TimeBlock Planner";
+  }, [authed, date]);
 
   // Any 401 from a data fetch (other than login) means the session is gone
   // or invalid. Drop the auth state so the login screen reappears instead
@@ -51,8 +78,48 @@ export default function App() {
     };
   }, []);
 
+  useKeyboardShortcuts(
+    withUpperCase({
+      t: () => setDate(londonDateStr()),
+      ArrowLeft: () => setDate((d) => addDays(d, -1)),
+      ArrowRight: () => setDate((d) => addDays(d, 1)),
+      n: () => {
+        setTab("schedule");
+        gridRef.current?.addBlock();
+      },
+      c: () => {
+        setTab("side");
+        // The field may only become visible after the tab switch renders.
+        requestAnimationFrame(() => document.getElementById(QUICK_CAPTURE_ID)?.focus());
+      },
+      "?": () => setShowShortcuts(true),
+    }),
+    authed === true
+  );
+
+  const signOut = async () => {
+    try {
+      await api.logout();
+    } catch {
+      /* the session is dropped locally either way */
+    }
+    setAuthed(false);
+  };
+
   if (authed === null) return <FullPageSpinner />;
   if (!authed) return <Login onSuccess={() => setAuthed(true)} />;
+
+  const menu = (
+    <Menu
+      label="More actions"
+      trigger={<MoreHorizontal className="h-5 w-5" aria-hidden />}
+      items={[
+        { label: "Keyboard shortcuts", icon: Keyboard, shortcut: "?", onSelect: () => setShowShortcuts(true) },
+        null,
+        { label: "Sign out", icon: LogOut, onSelect: signOut },
+      ]}
+    />
+  );
 
   return (
     <div className="flex h-dvh flex-col">
@@ -68,6 +135,7 @@ export default function App() {
           <div className="hidden sm:block">
             <MetricsBar blocks={bundle?.blocks ?? null} streak={stats?.streak ?? null} />
           </div>
+          {menu}
         </div>
         <div className="flex items-center gap-2 px-3 pb-2.5 lg:hidden">
           <div className="segmented grid flex-1 grid-cols-2" role="tablist" aria-label="View">
@@ -91,6 +159,7 @@ export default function App() {
           <div className="grid h-full gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className={`min-h-0 ${tab === "side" ? "hidden lg:block" : ""}`}>
               <ScheduleGrid
+                ref={gridRef}
                 date={date}
                 blocks={bundle.blocks}
                 onBlocksChange={(blocks) => patch({ blocks })}
@@ -113,6 +182,10 @@ export default function App() {
                 date={date}
                 bundle={bundle}
                 onBundlePatch={patch}
+                onScheduleInboxItem={(item) => {
+                  setTab("schedule");
+                  gridRef.current?.scheduleInboxItem(item);
+                }}
                 onShutdownComplete={(streak) => {
                   refreshStats();
                   toast.show(`Shutdown recorded — ${streak}-day streak`, { kind: "success" });
@@ -122,6 +195,8 @@ export default function App() {
           </div>
         )}
       </main>
+
+      <ShortcutsDialog open={showShortcuts} onClose={() => setShowShortcuts(false)} shortcuts={SHORTCUTS} />
     </div>
   );
 }
