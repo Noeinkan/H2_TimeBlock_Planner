@@ -214,12 +214,8 @@ describe("ScheduleGrid", () => {
     fireEvent.change(screen.getByTestId("edit-notes"), {
       target: { value: "Some notes" },
     });
-    fireEvent.change(screen.getByTestId("edit-category"), {
-      target: { value: "deep" },
-    });
-    fireEvent.change(screen.getByTestId("edit-status"), {
-      target: { value: "done" },
-    });
+    fireEvent.click(screen.getByRole("radio", { name: /Deep work/ }));
+    fireEvent.click(screen.getByRole("radio", { name: "Done" }));
     fireEvent.change(screen.getByTestId("edit-start"), {
       target: { value: "09:00" },
     });

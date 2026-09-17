@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Check, CornerDownLeft, GripVertical, Inbox } from "lucide-react";
 import type { InboxItem } from "../../types";
 import { api, errorMessage } from "../../api/client";
 import { useToast } from "../toast/toastContext";
@@ -37,39 +38,70 @@ export function CaptureInbox({ date, items, onChange }: CaptureInboxProps) {
   };
 
   return (
-    <section>
-      <h3 className="font-serif font-semibold mb-2">Capture Inbox</h3>
-      <input
-        className="w-full border rounded px-2 py-1 text-sm mb-2"
-        placeholder="Quick capture, press Enter"
-        aria-label="Quick capture"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && add()}
-      />
-      <ul className="space-y-1">
-        {open.map((i) => (
-          <li
-            key={i.id}
-            className="flex items-center gap-2 text-sm border rounded px-2 py-1 bg-stone-50 cursor-grab"
-            draggable
-            onDragStart={(e) => {
-              const payload: InboxDragPayload = { id: i.id, text: i.text };
-              e.dataTransfer.setData(INBOX_DRAG_TYPE, JSON.stringify(payload));
-              e.dataTransfer.effectAllowed = "copy";
-            }}
-          >
-            <span className="flex-1">{i.text}</span>
-            <button
-              type="button"
-              className="text-xs text-stone-500 hover:text-stone-800"
-              onClick={() => triage(i.id)}
-            >
-              Triage
-            </button>
-          </li>
-        ))}
-      </ul>
+    <section className="card p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="section-title flex items-center gap-2">
+          <Inbox className="h-4 w-4 text-sky-500" aria-hidden />
+          Capture Inbox
+        </h3>
+        {open.length > 0 && (
+          <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600 tabular">
+            {open.length}
+          </span>
+        )}
+      </div>
+      <div className="relative">
+        <input
+          className="input pr-9"
+          placeholder="Quick capture, press Enter"
+          aria-label="Quick capture"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+        />
+        <CornerDownLeft
+          className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-300"
+          aria-hidden
+        />
+      </div>
+
+      {open.length === 0 ? (
+        <p className="mt-3 text-xs leading-relaxed text-zinc-500">
+          Nothing waiting. Jot down anything that pops up mid-block and deal with it later.
+        </p>
+      ) : (
+        <>
+          <ul className="mt-3 space-y-1.5">
+            {open.map((i) => (
+              <li
+                key={i.id}
+                className="group flex cursor-grab items-center gap-1.5 rounded-lg border border-zinc-100 bg-zinc-50/70 py-1.5 pl-1 pr-1.5 text-sm text-zinc-800 transition hover:border-zinc-200 hover:bg-white active:cursor-grabbing"
+                draggable
+                onDragStart={(e) => {
+                  const payload: InboxDragPayload = { id: i.id, text: i.text };
+                  e.dataTransfer.setData(INBOX_DRAG_TYPE, JSON.stringify(payload));
+                  e.dataTransfer.effectAllowed = "copy";
+                }}
+              >
+                <GripVertical className="h-4 w-4 shrink-0 text-zinc-300 group-hover:text-zinc-400" aria-hidden />
+                <span className="min-w-0 flex-1 break-words leading-snug">{i.text}</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon btn-sm h-7 w-7 shrink-0 text-zinc-400"
+                  aria-label={`Mark "${i.text}" as triaged`}
+                  title="Mark as triaged"
+                  onClick={() => triage(i.id)}
+                >
+                  <Check className="h-4 w-4" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 hidden text-[11px] text-zinc-400 lg:block">
+            Drag an item onto the schedule to turn it into a block.
+          </p>
+        </>
+      )}
     </section>
   );
 }

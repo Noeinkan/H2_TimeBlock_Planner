@@ -1,10 +1,13 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { X } from "lucide-react";
 
 interface DialogProps {
   open: boolean;
   onClose: () => void;
   title: string;
+  /** Short line under the title. */
+  description?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   /** Element to focus when the dialog opens; defaults to the first focusable one. */
@@ -16,16 +19,18 @@ interface DialogProps {
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-const SIZES = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl" };
+const SIZES = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-xl" };
 
 /**
  * Modal dialog: Escape and backdrop close it, Tab stays inside it, and focus
- * goes back to whatever opened it once it closes.
+ * goes back to whatever opened it once it closes. On phones it sits at the
+ * bottom of the screen, within thumb reach.
  */
 export function Dialog({
   open,
   onClose,
   title,
+  description,
   children,
   footer,
   initialFocusRef,
@@ -34,6 +39,7 @@ export function Dialog({
 }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const descriptionId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -80,7 +86,7 @@ export function Dialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-zinc-950/40 backdrop-blur-[2px] sm:items-center sm:p-4"
       data-testid={testId}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -91,24 +97,31 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`w-full ${SIZES[size]} max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6 shadow-xl`}
+        className={`flex max-h-[92dvh] w-full animate-pop-in flex-col rounded-t-2xl bg-white shadow-pop outline-none sm:rounded-2xl ${SIZES[size]}`}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 id={titleId} className="font-serif text-xl">
-            {title}
-          </h2>
-          <button
-            type="button"
-            aria-label="Close"
-            className="text-xl leading-none text-stone-500 hover:text-stone-800"
-            onClick={onClose}
-          >
-            ×
+        <div className="flex items-start justify-between gap-4 px-5 pb-2 pt-5 sm:px-6">
+          <div>
+            <h2 id={titleId} className="text-base font-semibold tracking-tight text-zinc-900">
+              {title}
+            </h2>
+            {description && (
+              <p id={descriptionId} className="mt-0.5 text-sm text-zinc-500">
+                {description}
+              </p>
+            )}
+          </div>
+          <button type="button" aria-label="Close" className="btn btn-ghost btn-icon btn-sm -mr-2 -mt-1" onClick={onClose}>
+            <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
-        {children}
-        {footer && <div className="mt-6">{footer}</div>}
+        <div className="scroll-thin overflow-y-auto px-5 py-3 sm:px-6">{children}</div>
+        {footer && (
+          <div className="border-t border-zinc-100 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+            {footer}
+          </div>
+        )}
       </div>
     </div>,
     document.body

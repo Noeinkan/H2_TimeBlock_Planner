@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { CircleAlert } from "lucide-react";
 import { api, ApiError } from "../api/client";
+import { LogoMark } from "./ui/LogoMark";
 
 interface LoginProps {
   onSuccess: () => void;
@@ -30,43 +32,49 @@ export function Login({ onSuccess }: LoginProps) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <form
-        onSubmit={submit}
-        className="w-full max-w-sm bg-white border border-stone-200 rounded-xl p-6 shadow-sm"
-      >
-        <h1 className="font-serif text-2xl font-bold text-center mb-6">Time Block Planner</h1>
+    <div className="flex min-h-dvh items-center justify-center bg-[radial-gradient(ellipse_at_top,rgb(224_231_255/0.8),transparent_60%)] p-4">
+      <form onSubmit={submit} className="card w-full max-w-sm p-7 shadow-pop sm:p-8">
+        <LogoMark className="mb-5 h-10 w-10" />
+        <h1 className="text-xl font-semibold tracking-tight text-zinc-900">Welcome back</h1>
+        <p className="mb-6 mt-1 text-sm text-zinc-500">Sign in to plan your day.</p>
         {error && (
-          <p className="text-red-600 text-sm mb-3" role="alert">
+          <p className="mb-4 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+            <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             {error}
           </p>
         )}
-        <label className="block text-sm mb-3">
-          Username
-          <input
-            className="w-full border rounded px-3 py-2 mt-1"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="username"
-            required
-          />
-        </label>
-        <label className="block text-sm mb-4">
-          Password
-          <input
-            type="password"
-            className="w-full border rounded px-3 py-2 mt-1"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-stone-800 text-white py-2 rounded-lg hover:bg-stone-700 disabled:opacity-50"
-        >
+        <div className="space-y-4">
+          <div>
+            <label className="field-label" htmlFor="login-username">
+              Username
+            </label>
+            <input
+              id="login-username"
+              className="input h-10"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              autoCapitalize="none"
+              autoFocus
+              required
+            />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="login-password">
+              Password
+            </label>
+            <input
+              id="login-password"
+              type="password"
+              className="input h-10"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </div>
+        </div>
+        <button type="submit" disabled={loading} className="btn btn-primary mt-6 h-10 w-full">
           {loading ? "Signing in…" : "Sign in"}
         </button>
       </form>

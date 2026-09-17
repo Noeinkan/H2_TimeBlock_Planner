@@ -85,11 +85,3 @@ export interface StatsResponse {
   streak: number;
   by_day: { date: string; planned: number; done: number; shutdown: boolean }[];
 }
-
-export const CATEGORY_COLORS: Record<BlockCategory, string> = {
-  deep: "bg-deep",
-  shallow: "bg-shallow",
-  break: "bg-break",
-  meeting: "bg-meeting",
-  buffer: "bg-buffer",
-};

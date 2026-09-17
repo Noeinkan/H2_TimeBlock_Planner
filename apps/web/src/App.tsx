@@ -3,9 +3,11 @@ import { api, onUnauthorized } from "./api/client";
 import { Login } from "./components/Login";
 import { DateHeader } from "./components/DateHeader";
 import { MetricsBar } from "./components/MetricsBar";
+import { DaySkeleton, FullPageSpinner, LoadError } from "./components/LoadingStates";
 import { ScheduleGrid } from "./components/ScheduleGrid/ScheduleGrid";
 import { SidePanel } from "./components/SidePanel/SidePanel";
 import { useToast } from "./components/toast/toastContext";
+import { LogoMark } from "./components/ui/LogoMark";
 import { useDayBundle } from "./hooks/useDayBundle";
 import { useStats } from "./hooks/useStats";
 import { londonDateStr } from "./lib/tz";
@@ -35,7 +37,7 @@ export default function App() {
   useEffect(() => onUnauthorized(() => setAuthed(false)), []);
 
   // Bootstrap auth from the existing session cookie. Without this the app
-  // stays stuck on the "Loading…" branch forever on hard refresh — nothing
+  // stays stuck on the loading branch forever on hard refresh — nothing
   // else ever moves authed off `null`. We swallow errors so an unauthenticated
   // 401 from /api/auth/me simply falls through to the Login screen.
   useEffect(() => {
@@ -49,65 +51,45 @@ export default function App() {
     };
   }, []);
 
-  if (authed === null) {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-stone-500" role="status">
-        Loading…
-      </div>
-    );
-  }
-
-  if (!authed) {
-    return <Login onSuccess={() => setAuthed(true)} />;
-  }
+  if (authed === null) return <FullPageSpinner />;
+  if (!authed) return <Login onSuccess={() => setAuthed(true)} />;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="border-b border-stone-200 bg-white px-4 py-3">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
-          <DateHeader date={date} onDateChange={setDate} />
-          <MetricsBar blocks={bundle?.blocks ?? null} streak={stats?.streak ?? null} />
+    <div className="flex h-dvh flex-col">
+      <header className="z-30 border-b border-zinc-200/80 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex max-w-[1440px] items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-6">
+          <div className="flex shrink-0 items-center gap-2 sm:border-r sm:border-zinc-200 sm:pr-4">
+            <LogoMark className="h-7 w-7" />
+            <span className="hidden text-sm font-semibold tracking-tight text-zinc-900 md:inline">TimeBlock</span>
+          </div>
+          <div className="min-w-0 flex-1">
+            <DateHeader date={date} onDateChange={setDate} />
+          </div>
+          <div className="hidden sm:block">
+            <MetricsBar blocks={bundle?.blocks ?? null} streak={stats?.streak ?? null} />
+          </div>
+        </div>
+        <div className="flex items-center gap-2 px-3 pb-2.5 lg:hidden">
+          <div className="segmented grid flex-1 grid-cols-2" role="tablist" aria-label="View">
+            <button type="button" role="tab" aria-selected={tab === "schedule"} onClick={() => setTab("schedule")}>
+              Schedule
+            </button>
+            <button type="button" role="tab" aria-selected={tab === "side"} onClick={() => setTab("side")}>
+              Priorities
+            </button>
+          </div>
+          <div className="sm:hidden">
+            <MetricsBar blocks={bundle?.blocks ?? null} streak={stats?.streak ?? null} compact />
+          </div>
         </div>
       </header>
 
-      <div className="lg:hidden flex border-b border-stone-200" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "schedule"}
-          className={`flex-1 py-2 text-sm ${tab === "schedule" ? "bg-stone-100 font-medium" : ""}`}
-          onClick={() => setTab("schedule")}
-        >
-          Schedule
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "side"}
-          className={`flex-1 py-2 text-sm border-l ${tab === "side" ? "bg-stone-100 font-medium" : ""}`}
-          onClick={() => setTab("side")}
-        >
-          Side panel
-        </button>
-      </div>
-
-      <main className="flex-1 max-w-7xl mx-auto w-full p-4">
-        {error && !bundle && (
-          <div className="flex flex-col items-center gap-3 py-16 text-center" role="alert">
-            <p className="text-red-600">{error}</p>
-            <button type="button" className="px-3 py-1.5 border rounded" onClick={() => refresh()}>
-              Try again
-            </button>
-          </div>
-        )}
-        {!error && !bundle && (
-          <p className="text-stone-500" role="status">
-            Loading day…
-          </p>
-        )}
+      <main className="mx-auto min-h-0 w-full max-w-[1440px] flex-1 p-3 sm:p-4 lg:px-6">
+        {!bundle && error && <LoadError message={error} onRetry={() => refresh()} />}
+        {!bundle && !error && <DaySkeleton />}
         {bundle && (
-          <div className="grid lg:grid-cols-[1fr_360px] gap-4 h-full">
-            <div className={tab === "side" ? "hidden lg:block" : ""}>
+          <div className="grid h-full gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className={`min-h-0 ${tab === "side" ? "hidden lg:block" : ""}`}>
               <ScheduleGrid
                 date={date}
                 blocks={bundle.blocks}
@@ -124,7 +106,9 @@ export default function App() {
                 refresh={refresh}
               />
             </div>
-            <div className={tab === "schedule" ? "hidden lg:block" : ""}>
+            <div
+              className={`scroll-thin min-h-0 overflow-y-auto lg:-mr-2 lg:pr-2 ${tab === "schedule" ? "hidden lg:block" : ""}`}
+            >
               <SidePanel
                 date={date}
                 bundle={bundle}

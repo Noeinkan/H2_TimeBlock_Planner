@@ -1,5 +1,7 @@
+import { CircleCheck, CircleSlash, Contrast, X } from "lucide-react";
 import type { Block, BlockCategory } from "../../types";
-import { CATEGORY_COLORS } from "../../types";
+import { CATEGORY_LABELS, STATUS_LABELS } from "../../types";
+import { CATEGORY_STYLES } from "../../lib/categoryStyles";
 import { formatTimeLondon } from "../../lib/tz";
 
 interface BlockProps {
@@ -14,6 +16,19 @@ interface BlockProps {
   onDelete: (e: React.MouseEvent) => void;
 }
 
+/** Vertical breathing room between back-to-back blocks. */
+const GAP_PX = 2;
+/** Below this height title and time share one line. */
+const ONE_LINE_PX = 44;
+/** Below this height the text shrinks to fit a 15-minute block. */
+const TINY_PX = 22;
+
+const STATUS_ICON = {
+  done: CircleCheck,
+  partial: Contrast,
+  skipped: CircleSlash,
+} as const;
+
 export function BlockCard({
   block,
   top,
@@ -24,19 +39,32 @@ export function BlockCard({
   onClick,
   onDelete,
 }: BlockProps) {
+  const style = CATEGORY_STYLES[block.category];
+  const h = Math.max(height - GAP_PX, 14);
+  const oneLine = h < ONE_LINE_PX;
+  const tiny = h < TINY_PX;
+  const time = `${formatTimeLondon(block.start_utc)}–${formatTimeLondon(block.end_utc)}`;
+  const StatusIcon = block.status in STATUS_ICON ? STATUS_ICON[block.status as keyof typeof STATUS_ICON] : null;
+  const title = block.title || "Untitled";
+
   const statusClass =
     block.status === "done"
-      ? "opacity-60 line-through"
+      ? "opacity-75"
       : block.status === "skipped"
-        ? "opacity-40"
+        ? "hatched opacity-60"
         : block.status === "partial"
-          ? "border-2 border-dashed border-white"
-          : "";
+          ? "border-dashed"
+          : block.status === "in_progress"
+            ? `ring-2 ring-offset-1 ${style.ring}`
+            : "";
 
   return (
     <div
-      className={`absolute left-14 right-2 rounded-md px-2 py-1 text-xs text-white shadow ${CATEGORY_COLORS[block.category]} ${statusClass} touch-none group`}
-      style={{ top, height: Math.max(height, 12) }}
+      role="button"
+      tabIndex={0}
+      aria-label={`${title}, ${time}, ${CATEGORY_LABELS[block.category]}, ${STATUS_LABELS[block.status]}`}
+      className={`group absolute left-14 right-2 sm:right-3 overflow-hidden rounded-md border text-left shadow-sm transition-colors touch-none select-none focus-visible:z-10 ${style.card} ${statusClass}`}
+      style={{ top: top + GAP_PX / 2, height: h }}
       data-block=""
       data-testid={`block-${block.id}`}
       onPointerDown={(e) => {
@@ -55,39 +83,76 @@ export function BlockCard({
         e.stopPropagation();
         onClick();
       }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick();
+        }
+      }}
     >
+      <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${style.accent}`} />
+
+      <div
+        className={`h-full cursor-grab active:cursor-grabbing pl-2.5 pr-7 ${tiny ? "py-0" : oneLine ? "py-1" : "py-1.5"}`}
+        onPointerDown={onPointerDownBody}
+      >
+        {oneLine ? (
+          <div
+            className={`flex h-full items-center gap-1.5 ${tiny ? "text-[11px]" : "text-xs"} ${style.text}`}
+          >
+            {StatusIcon && <StatusIcon aria-hidden className={`h-3.5 w-3.5 shrink-0 ${style.subtext}`} />}
+            <span className={`truncate font-medium ${block.status === "skipped" ? "line-through" : ""}`}>
+              {title}
+            </span>
+            <span className={`shrink-0 tabular ${style.subtext}`}>{time}</span>
+          </div>
+        ) : (
+          <div className={`text-xs ${style.text}`}>
+            <div className="flex items-start gap-1.5">
+              {StatusIcon && (
+                <StatusIcon aria-hidden className={`mt-px h-3.5 w-3.5 shrink-0 ${style.subtext}`} />
+              )}
+              <span
+                className={`font-semibold leading-snug ${h > 64 ? "line-clamp-2" : "truncate"} ${block.status === "skipped" ? "line-through" : ""}`}
+              >
+                {title}
+              </span>
+            </div>
+            <div className={`mt-0.5 tabular ${style.subtext}`}>{time}</div>
+            {block.notes && h > 96 && (
+              <p className={`mt-1 line-clamp-2 text-[11px] leading-snug ${style.subtext}`}>{block.notes}</p>
+            )}
+          </div>
+        )}
+      </div>
+
       <button
         type="button"
         aria-label="Delete block"
         title="Delete block"
-        // The × is hidden until hover so it doesn't crowd short blocks; it
-        // sits absolutely in the top-right corner so it never overlaps text.
-        className="absolute top-0.5 right-0.5 w-5 h-5 leading-none rounded-full bg-black/30 hover:bg-black/60 text-white text-sm flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100"
+        // Hidden until hover so it doesn't crowd short blocks; always reachable
+        // by keyboard focus.
+        className={`absolute right-1 z-10 flex h-5 w-5 items-center justify-center rounded text-zinc-500 opacity-0 transition hover:bg-white/80 hover:text-red-600 focus:opacity-100 group-hover:opacity-100 ${tiny ? "top-1/2 -translate-y-1/2" : "top-1"}`}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           onDelete(e);
         }}
       >
-        ×
+        <X className="h-3.5 w-3.5" aria-hidden />
       </button>
-      <div
-        className="absolute inset-x-0 top-0 h-2 cursor-ns-resize"
-        onPointerDown={onPointerDownTop}
-      />
-      <div
-        className="h-full cursor-grab active:cursor-grabbing"
-        onPointerDown={onPointerDownBody}
-      >
-        <div className="font-medium truncate pr-5">{block.title || "Untitled"}</div>
-        <div className="opacity-80">
-          {formatTimeLondon(block.start_utc)} – {formatTimeLondon(block.end_utc)}
-        </div>
-      </div>
+
+      <div className="absolute inset-x-0 top-0 h-2 cursor-ns-resize" onPointerDown={onPointerDownTop} />
       <div
         className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"
         onPointerDown={onPointerDownBottom}
-      />
+      >
+        <span
+          aria-hidden
+          className="absolute bottom-0.5 left-1/2 h-1 w-6 -translate-x-1/2 rounded-full bg-black/15 opacity-0 transition group-hover:opacity-100"
+        />
+      </div>
     </div>
   );
 }
@@ -101,10 +166,11 @@ export function GhostBlock({
   height: number;
   category?: BlockCategory;
 }) {
+  const style = CATEGORY_STYLES[category];
   return (
     <div
-      className={`absolute left-14 right-2 rounded-md border-2 border-dashed border-stone-400 opacity-60 ${CATEGORY_COLORS[category]}`}
-      style={{ top, height }}
+      className={`pointer-events-none absolute left-14 right-2 sm:right-3 rounded-md border-2 border-dashed opacity-80 ${style.card}`}
+      style={{ top: top + GAP_PX / 2, height: Math.max(height - GAP_PX, 14) }}
       data-testid="ghost-block"
     />
   );

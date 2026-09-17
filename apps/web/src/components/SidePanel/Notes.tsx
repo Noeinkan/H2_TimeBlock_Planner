@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 
 export type NotesFieldName = "notes" | "grateful";
@@ -7,6 +7,8 @@ interface NotesProps {
   date: string;
   field: NotesFieldName;
   label: string;
+  icon?: ReactNode;
+  placeholder?: string;
   value: string;
   onChange: (value: string) => void;
 }
@@ -19,7 +21,7 @@ const AUTOSAVE_MS = 800;
  * Textarea that saves itself: shortly after typing stops, on blur, and — so
  * nothing typed is lost — when the date changes or the panel unmounts.
  */
-export function NotesField({ date, field, label, value, onChange }: NotesProps) {
+export function NotesField({ date, field, label, icon, placeholder, value, onChange }: NotesProps) {
   const id = useId();
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -63,12 +65,13 @@ export function NotesField({ date, field, label, value, onChange }: NotesProps) 
   };
 
   return (
-    <section>
-      <div className="flex items-baseline justify-between mb-2">
-        <label htmlFor={id} className="font-serif font-semibold">
+    <section className="card p-4">
+      <div className="mb-2 flex items-center justify-between">
+        <label htmlFor={id} className="section-title flex items-center gap-2">
+          {icon}
           {label}
         </label>
-        <span className="text-xs text-stone-500" aria-live="polite">
+        <span className="text-[11px] text-zinc-400" aria-live="polite">
           {saveState === "saving" && "Saving…"}
           {saveState === "saved" && "Saved"}
           {saveState === "error" && <span className="text-red-600">Not saved — check connection</span>}
@@ -76,7 +79,8 @@ export function NotesField({ date, field, label, value, onChange }: NotesProps) 
       </div>
       <textarea
         id={id}
-        className="w-full border rounded px-2 py-1 text-sm min-h-[80px]"
+        className="input min-h-[84px] resize-y"
+        placeholder={placeholder}
         value={value}
         onChange={(e) => handleChange(e.target.value)}
         onBlur={() => void flush()}

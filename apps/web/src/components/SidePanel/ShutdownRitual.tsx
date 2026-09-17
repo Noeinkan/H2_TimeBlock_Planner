@@ -1,15 +1,19 @@
 import { useState } from "react";
+import { CircleCheck, Moon, TriangleAlert } from "lucide-react";
 import { api, errorMessage } from "../../api/client";
+import { formatTimeLondon } from "../../lib/tz";
 import { useToast } from "../toast/toastContext";
 
 interface ShutdownRitualProps {
   date: string;
   done: boolean;
+  /** When the shutdown was recorded, if known. */
+  doneAt?: string | null;
   /** Called once the server has recorded the shutdown. */
   onComplete: (streak: number) => void;
 }
 
-export function ShutdownRitual({ date, done, onComplete }: ShutdownRitualProps) {
+export function ShutdownRitual({ date, done, doneAt, onComplete }: ShutdownRitualProps) {
   const toast = useToast();
   const [warnings, setWarnings] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -34,38 +38,42 @@ export function ShutdownRitual({ date, done, onComplete }: ShutdownRitualProps) 
   };
 
   return (
-    <section className="border-t border-stone-200 pt-4 mt-4">
-      <h3 className="font-serif font-semibold mb-2">Shutdown Ritual</h3>
+    <section className="card p-4">
+      <h3 className="section-title mb-2 flex items-center gap-2">
+        <Moon className="h-4 w-4 text-violet-500" aria-hidden />
+        Shutdown Ritual
+      </h3>
       {done ? (
-        <p className="text-sm text-green-700">Shutdown complete</p>
+        <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+          <CircleCheck className="h-4 w-4" aria-hidden />
+          Day shut down{doneAt ? ` at ${formatTimeLondon(doneAt)}` : ""}
+        </p>
       ) : (
         <>
-          {warnings && (
-            <div className="mb-2 p-2 bg-amber-50 border border-amber-200 rounded text-sm" role="alert">
-              <p className="font-medium mb-1">Before you shut down:</p>
-              <ul className="list-disc pl-4">
+          {warnings ? (
+            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
+              <p className="mb-1 flex items-center gap-1.5 font-medium">
+                <TriangleAlert className="h-4 w-4" aria-hidden />
+                Before you shut down:
+              </p>
+              <ul className="list-disc space-y-0.5 pl-5 text-amber-800">
                 {warnings.map((w) => (
                   <li key={w}>{w}</li>
                 ))}
               </ul>
             </div>
+          ) : (
+            <p className="mb-3 text-xs leading-relaxed text-zinc-500">
+              Close the loop: give past blocks an outcome, clear the inbox, then call it a day.
+            </p>
           )}
           <div className="flex gap-2">
             {warnings && (
-              <button
-                type="button"
-                className="px-3 py-2 border rounded-lg text-sm"
-                onClick={() => setWarnings(null)}
-              >
+              <button type="button" className="btn btn-secondary" onClick={() => setWarnings(null)}>
                 Not yet
               </button>
             )}
-            <button
-              type="button"
-              disabled={loading}
-              className="flex-1 py-2 bg-stone-800 text-white rounded-lg text-sm hover:bg-stone-700 disabled:opacity-50"
-              onClick={runShutdown}
-            >
+            <button type="button" disabled={loading} className="btn btn-primary flex-1" onClick={runShutdown}>
               {warnings ? "Shut down anyway" : "Shut down the day"}
             </button>
           </div>

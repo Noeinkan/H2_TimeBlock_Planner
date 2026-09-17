@@ -1,14 +1,15 @@
 import { useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
 import { api, errorMessage } from "../../api/client";
 import type { Block, BlockCategory, BlockStatus } from "../../types";
 import {
   ALLOWED_STATUS_TRANSITIONS,
   BLOCK_CATEGORIES,
-  CATEGORY_COLORS,
   CATEGORY_LABELS,
   STATUS_LABELS,
 } from "../../types";
 import { formatDuration } from "../../lib/blocks";
+import { CATEGORY_STYLES } from "../../lib/categoryStyles";
 import { londonDateOf, minutesFromMidnightLondon, utcFromLondonMinutes } from "../../lib/tz";
 import { Dialog } from "../ui/Dialog";
 import { blocksOverlap } from "./overlap";
@@ -88,20 +89,16 @@ export function EditBlockDialog({ block, blocks, onClose, onSaved, onDelete }: E
   };
 
   const footer = (
-    <div className="flex items-center justify-between">
+    <div className="flex items-center justify-between gap-2">
       {confirmDelete ? (
         <div className="flex items-center gap-2">
-          <span className="text-sm text-stone-700">Delete this block?</span>
-          <button
-            type="button"
-            className="px-2 py-1 text-sm border rounded hover:bg-stone-100"
-            onClick={() => setConfirmDelete(false)}
-          >
-            Cancel
+          <span className="text-sm text-zinc-700">Delete this block?</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmDelete(false)}>
+            Keep
           </button>
           <button
             type="button"
-            className="px-2 py-1 text-sm bg-red-600 text-white rounded hover:bg-red-700"
+            className="btn btn-danger btn-sm"
             onClick={async () => {
               if (await onDelete(block)) onClose();
             }}
@@ -113,27 +110,30 @@ export function EditBlockDialog({ block, blocks, onClose, onSaved, onDelete }: E
       ) : (
         <button
           type="button"
-          className="px-3 py-1 text-sm text-red-700 border border-red-300 rounded hover:bg-red-50"
+          className="btn btn-danger-ghost btn-sm -ml-2"
           onClick={() => setConfirmDelete(true)}
           data-testid="edit-delete"
         >
+          <Trash2 className="h-3.5 w-3.5" aria-hidden />
           Delete
         </button>
       )}
-      <div className="flex gap-2">
-        <button type="button" className="px-3 py-1 border rounded" onClick={onClose}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="px-3 py-1 bg-stone-800 text-white rounded disabled:opacity-50"
-          onClick={save}
-          disabled={!valid || saving}
-          data-testid="edit-save"
-        >
-          Save
-        </button>
-      </div>
+      {!confirmDelete && (
+        <div className="flex gap-2">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={save}
+            disabled={!valid || saving}
+            data-testid="edit-save"
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
+        </div>
+      )}
     </div>
   );
 
@@ -148,114 +148,148 @@ export function EditBlockDialog({ block, blocks, onClose, onSaved, onDelete }: E
       footer={footer}
     >
       <form
-        className="space-y-3"
-        onSubmit={(e) => {
+        className="space-y-4"
+        onSubmit={(e) => e.preventDefault()}
+        onKeyDown={(e) => {
+          // Enter in a single-line field saves; in the notes box it takes
+          // Ctrl/Cmd+Enter, so plain Enter still makes a new line.
+          const inTextarea = e.target instanceof HTMLTextAreaElement;
+          const isInput = e.target instanceof HTMLInputElement;
+          if (e.key !== "Enter" || (!isInput && !inTextarea)) return;
+          if (inTextarea && !(e.ctrlKey || e.metaKey)) return;
           e.preventDefault();
-          if (valid) save();
+          if (valid && !saving) save();
         }}
       >
-        <label className="block text-sm">
-          <span className="text-stone-700">Title</span>
+        <div>
+          <label className="field-label" htmlFor="edit-block-title">
+            Title
+          </label>
           <input
+            id="edit-block-title"
             ref={titleRef}
-            className="w-full border rounded px-2 py-1.5 mt-1"
+            className="input h-10 text-base sm:text-sm"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Untitled block"
+            placeholder="What are you working on?"
             data-testid="edit-title"
           />
-        </label>
+        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <label className="block text-sm">
-            <span className="text-stone-700">Date</span>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_1fr_1fr]">
+          <div className="col-span-2 sm:col-span-1">
+            <label className="field-label" htmlFor="edit-block-date">
+              Date
+            </label>
             <input
+              id="edit-block-date"
               type="date"
-              className="w-full border rounded px-2 py-1.5 mt-1"
+              className="input tabular"
               value={date}
               onChange={(e) => setDate(e.target.value)}
               data-testid="edit-date"
             />
-          </label>
-          <label className="block text-sm">
-            <span className="text-stone-700">Start</span>
+          </div>
+          <div>
+            <label className="field-label" htmlFor="edit-block-start">
+              Start
+            </label>
             <input
+              id="edit-block-start"
               type="time"
               step={60}
-              className="w-full border rounded px-2 py-1.5 mt-1"
+              className="input tabular"
               value={start}
               onChange={(e) => setStart(e.target.value)}
               data-testid="edit-start"
             />
-          </label>
-          <label className="block text-sm">
-            <span className="text-stone-700">End</span>
+          </div>
+          <div>
+            <label className="field-label" htmlFor="edit-block-end">
+              End
+            </label>
             <input
+              id="edit-block-end"
               type="time"
               step={60}
-              className="w-full border rounded px-2 py-1.5 mt-1"
+              className="input tabular"
               value={end}
               onChange={(e) => setEnd(e.target.value)}
               data-testid="edit-end"
             />
-          </label>
+          </div>
         </div>
-
-        <div className="text-xs text-stone-600" data-testid="edit-duration">
+        <p className="-mt-2 text-xs text-zinc-500 tabular" data-testid="edit-duration">
           Duration: {durationMin != null && durationMin > 0 ? formatDuration(durationMin) : "—"}
-        </div>
+        </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="block text-sm">
-            <span className="text-stone-700">Category</span>
-            <select
-              className="w-full border rounded px-2 py-1.5 mt-1"
-              value={category}
-              onChange={(e) => setCategory(e.target.value as BlockCategory)}
-              data-testid="edit-category"
-            >
-              {BLOCK_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
+        <fieldset>
+          <legend className="field-label">Category</legend>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" data-testid="edit-category">
+            {BLOCK_CATEGORIES.map((c) => {
+              const checked = c === category;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  onClick={() => setCategory(c)}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition ${
+                    checked
+                      ? "border-zinc-900 bg-zinc-900 text-white"
+                      : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
+                  }`}
+                >
+                  <span aria-hidden className={`h-2 w-2 rounded-full ${CATEGORY_STYLES[c].accent}`} />
                   {CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </select>
-            <span
-              aria-hidden
-              className={`inline-block w-3 h-3 rounded-sm mt-1 ${CATEGORY_COLORS[category]}`}
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="text-stone-700">Status</span>
-            <select
-              className="w-full border rounded px-2 py-1.5 mt-1"
-              value={status}
-              onChange={(e) => setStatus(e.target.value as BlockStatus)}
-              data-testid="edit-status"
-            >
-              {statusOptions.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABELS[s]}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
 
-        <label className="block text-sm">
-          <span className="text-stone-700">Notes</span>
+        <fieldset>
+          <legend className="field-label">Status</legend>
+          {statusOptions.length === 1 ? (
+            <p className="text-sm text-zinc-600">
+              {STATUS_LABELS[block.status]} <span className="text-zinc-400">· outcome already recorded</span>
+            </p>
+          ) : (
+            <div className="segmented flex-wrap" role="radiogroup" data-testid="edit-status">
+              {statusOptions.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  role="radio"
+                  aria-checked={s === status}
+                  aria-pressed={s === status}
+                  onClick={() => setStatus(s)}
+                >
+                  {STATUS_LABELS[s]}
+                </button>
+              ))}
+            </div>
+          )}
+        </fieldset>
+
+        <div>
+          <label className="field-label" htmlFor="edit-block-notes">
+            Notes
+          </label>
           <textarea
-            rows={4}
-            className="w-full border rounded px-2 py-1.5 mt-1"
+            id="edit-block-notes"
+            rows={3}
+            className="input resize-y"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Anything you want to remember about this block…"
             data-testid="edit-notes"
           />
-        </label>
+        </div>
 
         {error && (
-          <p className="text-sm text-red-600" role="alert" data-testid="edit-error">
+          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert" data-testid="edit-error">
             {error}
           </p>
         )}
