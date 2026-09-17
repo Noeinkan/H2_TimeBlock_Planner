@@ -1,6 +1,7 @@
 import { useState } from "react";
-import type { TopPriority } from "../types";
-import { api } from "../../api/client";
+import type { TopPriority } from "../../types";
+import { api, errorMessage } from "../../api/client";
+import { useToast } from "../toast/toastContext";
 
 interface TopPrioritiesProps {
   date: string;
@@ -8,19 +9,31 @@ interface TopPrioritiesProps {
   onChange: (items: TopPriority[]) => void;
 }
 
+const MAX_PRIORITIES = 3;
+
 export function TopPriorities({ date, items, onChange }: TopPrioritiesProps) {
+  const toast = useToast();
   const [draft, setDraft] = useState("");
 
   const add = async () => {
-    if (!draft.trim() || items.length >= 3) return;
-    const p = await api.createPriority(date, draft.trim());
-    onChange([...items, p]);
-    setDraft("");
+    const text = draft.trim();
+    if (!text || items.length >= MAX_PRIORITIES) return;
+    try {
+      const p = await api.createPriority(date, text);
+      onChange([...items, p]);
+      setDraft("");
+    } catch (e) {
+      toast.show(errorMessage(e, "Could not add the priority"), { kind: "error" });
+    }
   };
 
   const toggle = async (p: TopPriority) => {
-    const updated = await api.updatePriority(date, p.id, { done: !p.done });
-    onChange(items.map((i) => (i.id === p.id ? updated : i)));
+    try {
+      const updated = await api.updatePriority(date, p.id, { done: !p.done });
+      onChange(items.map((i) => (i.id === p.id ? updated : i)));
+    } catch (e) {
+      toast.show(errorMessage(e, "Could not update the priority"), { kind: "error" });
+    }
   };
 
   return (
@@ -33,22 +46,23 @@ export function TopPriorities({ date, items, onChange }: TopPrioritiesProps) {
               type="checkbox"
               checked={p.done}
               onChange={() => toggle(p)}
-              aria-label={`MIT ${p.position}`}
+              aria-label={`Mark "${p.text}" done`}
             />
             <span className={p.done ? "line-through text-stone-400" : ""}>{p.text}</span>
           </li>
         ))}
       </ul>
-      {items.length < 3 && (
+      {items.length < MAX_PRIORITIES && (
         <div className="flex gap-1">
           <input
             className="flex-1 border rounded px-2 py-1 text-sm"
             placeholder="Add MIT…"
+            aria-label="New top priority"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && add()}
           />
-          <button type="button" className="px-2 border rounded text-sm" onClick={add}>
+          <button type="button" className="px-2 border rounded text-sm" onClick={add} aria-label="Add priority">
             +
           </button>
         </div>

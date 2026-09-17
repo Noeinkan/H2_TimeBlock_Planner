@@ -1,15 +1,17 @@
-import type { StatsResponse } from "../types";
+import type { Block } from "../types";
+import { deepHours } from "../lib/blocks";
 
 interface MetricsBarProps {
-  stats: StatsResponse | null;
-  date: string;
+  /** Blocks of the day on screen; null while it loads. */
+  blocks: Block[] | null;
+  /** Consecutive shut-down days up to today; null while unknown. */
+  streak: number | null;
 }
 
-export function MetricsBar({ stats, date }: MetricsBarProps) {
-  const today = stats?.by_day.find((d) => d.date === date);
-  const planned = today?.planned ?? 0;
-  const done = today?.done ?? 0;
-  const streak = stats?.streak ?? 0;
+export function MetricsBar({ blocks, streak }: MetricsBarProps) {
+  // Computed from the blocks on screen so the numbers move as soon as a block
+  // is marked done, instead of waiting for the next stats fetch.
+  const { planned, done } = deepHours(blocks ?? []);
 
   return (
     <div className="flex flex-wrap gap-3 text-sm text-stone-600" data-testid="metrics-bar">
@@ -17,7 +19,7 @@ export function MetricsBar({ stats, date }: MetricsBarProps) {
         Deep: <strong>{done.toFixed(1)}</strong> / {planned.toFixed(1)} h
       </span>
       <span>
-        Streak: <strong>{streak}</strong> days
+        Streak: <strong>{streak ?? 0}</strong> days
       </span>
     </div>
   );

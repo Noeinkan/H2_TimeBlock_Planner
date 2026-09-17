@@ -1,5 +1,5 @@
 import type { Block } from "../../types";
-import { minutesFromMidnightLondon } from "../../lib/tz";
+import { blockMinutes } from "../../lib/blocks";
 
 export function blocksOverlap(
   blocks: Block[],
@@ -9,9 +9,8 @@ export function blocksOverlap(
 ): Block | null {
   for (const b of blocks) {
     if (excludeId && b.id === excludeId) continue;
-    const bs = minutesFromMidnightLondon(b.start_utc);
-    const be = minutesFromMidnightLondon(b.end_utc);
-    if (startMin < be && bs < endMin) return b;
+    const { start, end } = blockMinutes(b);
+    if (startMin < end && start < endMin) return b;
   }
   return null;
 }

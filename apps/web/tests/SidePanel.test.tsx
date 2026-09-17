@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SidePanel } from "../src/components/SidePanel/SidePanel";
+import { NotesField } from "../src/components/SidePanel/Notes";
 import type { DayBundle } from "../src/types";
 
 vi.mock("../src/api/client", () => ({
@@ -16,9 +17,10 @@ vi.mock("../src/api/client", () => ({
       promoted_block_id: null,
     }),
     triageInbox: vi.fn(),
-    updateDay: vi.fn(),
+    updateDay: vi.fn().mockResolvedValue({}),
     shutdown: vi.fn(),
   },
+  errorMessage: (_e: unknown, fallback: string) => fallback,
 }));
 
 const bundle: DayBundle = {
@@ -33,34 +35,47 @@ const bundle: DayBundle = {
 
 describe("SidePanel", () => {
   it("renders sections", () => {
-    render(
-      <SidePanel
-        date="2026-07-01"
-        bundle={bundle}
-        onBundleChange={vi.fn()}
-        onInboxDragStart={vi.fn()}
-        onShutdownComplete={vi.fn()}
-      />
-    );
+    render(<SidePanel date="2026-07-01" bundle={bundle} onBundlePatch={vi.fn()} onShutdownComplete={vi.fn()} />);
     expect(screen.getByText("Top Priorities")).toBeInTheDocument();
     expect(screen.getByText("Capture Inbox")).toBeInTheDocument();
   });
 
   it("adds inbox item on Enter", async () => {
     const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <SidePanel
-        date="2026-07-01"
-        bundle={bundle}
-        onBundleChange={onChange}
-        onInboxDragStart={vi.fn()}
-        onShutdownComplete={vi.fn()}
-      />
-    );
+    const onPatch = vi.fn();
+    render(<SidePanel date="2026-07-01" bundle={bundle} onBundlePatch={onPatch} onShutdownComplete={vi.fn()} />);
     const input = screen.getByPlaceholderText("Quick capture, press Enter");
     await user.type(input, "new task{Enter}");
     const { api } = await import("../src/api/client");
-    expect(api.createInbox).toHaveBeenCalled();
+    expect(api.createInbox).toHaveBeenCalledWith("2026-07-01", "new task");
+    expect(onPatch).toHaveBeenCalledWith({ inbox: [expect.objectContaining({ text: "task" })] });
+  });
+});
+
+describe("NotesField", () => {
+  it("autosaves after typing stops and saves pending text when the date changes", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api } = await import("../src/api/client");
+      const updateDay = api.updateDay as unknown as ReturnType<typeof vi.fn>;
+      updateDay.mockClear();
+
+      const { rerender } = render(
+        <NotesField date="2026-07-01" field="grateful" label="Grateful for" value="" onChange={vi.fn()} />
+      );
+      fireEvent.change(screen.getByLabelText("Grateful for"), { target: { value: "sun" } });
+      expect(updateDay).not.toHaveBeenCalled();
+      await act(async () => {
+        vi.advanceTimersByTime(900);
+      });
+      expect(updateDay).toHaveBeenCalledWith("2026-07-01", { grateful: "sun" });
+
+      fireEvent.change(screen.getByLabelText("Grateful for"), { target: { value: "sun and tea" } });
+      rerender(<NotesField date="2026-07-02" field="grateful" label="Grateful for" value="" onChange={vi.fn()} />);
+      await act(async () => {});
+      expect(updateDay).toHaveBeenLastCalledWith("2026-07-01", { grateful: "sun and tea" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -203,11 +203,22 @@ export function usePointerDrag({
     [onCreate, onMove, onClickAt, onTooShort]
   );
 
+  // The browser cancels the pointer when it takes over the gesture (a touch
+  // that turns into a scroll, a system dialog). Without a reset the ghost
+  // block would stay stuck on the grid.
+  const handlePointerCancel = useCallback((e: React.PointerEvent) => {
+    if (dragRef.current?.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    setDrag(null);
+  }, []);
+
   return {
     drag,
     containerRef,
+    localY: getLocalY,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
+    handlePointerCancel,
   };
 }

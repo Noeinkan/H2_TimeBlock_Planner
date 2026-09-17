@@ -1,3 +1,12 @@
+import type {
+  Block,
+  DayBundle,
+  InboxItem,
+  ShutdownResult,
+  StatsResponse,
+  TopPriority,
+} from "../types";
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -5,6 +14,9 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
+
+/** Status used for requests that never reached the server (offline, DNS, CORS). */
+export const NETWORK_ERROR_STATUS = 0;
 
 // Listeners notified on 401 so the app can clear auth state and bounce to /login.
 const unauthorizedListeners = new Set<() => void>();
@@ -14,17 +26,32 @@ export function onUnauthorized(cb: () => void): () => void {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    credentials: "include",
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-    ...init,
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      credentials: "include",
+      ...init,
+      // Spread last so a caller passing its own headers doesn't drop the JSON
+      // content type.
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    // fetch only rejects when the request never got an HTTP answer. Without
+    // this the caller sees a bare TypeError and most call sites stay silent.
+    throw new ApiError(
+      NETWORK_ERROR_STATUS,
+      navigator.onLine
+        ? "Can't reach the server. Check your connection and try again."
+        : "You're offline. Changes can't be saved until you reconnect."
+    );
+  }
   if (res.status === 204) return undefined as T;
   if (!res.ok) {
     let detail = res.statusText;
     try {
       const body = await res.json();
-      detail = body.detail ?? detail;
+      detail = typeof body.detail === "string" ? body.detail : detail;
     } catch {
       /* ignore */
     }
@@ -41,6 +68,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Message to show for any error thrown by the api client. */
+export function errorMessage(e: unknown, fallback = "Something went wrong"): string {
+  if (e instanceof ApiError && e.message) return e.message;
+  return fallback;
+}
+
 export const api = {
   login: (username: string, password: string) =>
     request<void>("/api/auth/login", {
@@ -54,57 +87,60 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ current_password, new_password }),
     }),
-  getDay: (date: string) => request<import("./types").DayBundle>(`/api/day/${date}`),
+  getDay: (date: string) => request<DayBundle>(`/api/day/${date}`),
   updateDay: (date: string, body: { notes?: string; grateful?: string }) =>
-    request<import("./types").DayBundle>(`/api/day/${date}`, {
+    request<DayBundle>(`/api/day/${date}`, {
       method: "PUT",
       body: JSON.stringify(body),
     }),
   createBlock: (body: Record<string, unknown>) =>
-    request<import("./types").Block>("/api/blocks", {
+    request<Block>("/api/blocks", {
       method: "POST",
       body: JSON.stringify(body),
     }),
   updateBlock: (id: number, body: Record<string, unknown>) =>
-    request<import("./types").Block>(`/api/blocks/${id}`, {
+    request<Block>(`/api/blocks/${id}`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
   deleteBlock: (id: number) => request<void>(`/api/blocks/${id}`, { method: "DELETE" }),
   redraw: (date: string, from_utc: string) =>
-    request<import("./types").DayBundle>("/api/blocks/redraw", {
+    request<DayBundle>("/api/blocks/redraw", {
       method: "POST",
       body: JSON.stringify({ date, from_utc }),
     }),
   createPriority: (date: string, text: string, position?: number) =>
-    request<import("./types").TopPriority>(`/api/day/${date}/priorities`, {
+    request<TopPriority>(`/api/day/${date}/priorities`, {
       method: "POST",
       body: JSON.stringify({ text, position }),
     }),
   updatePriority: (date: string, id: number, body: Record<string, unknown>) =>
-    request<import("./types").TopPriority>(`/api/day/${date}/priorities/${id}`, {
+    request<TopPriority>(`/api/day/${date}/priorities/${id}`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
   deletePriority: (date: string, id: number) =>
     request<void>(`/api/day/${date}/priorities/${id}`, { method: "DELETE" }),
   createInbox: (date: string, text: string) =>
-    request<import("./types").InboxItem>(`/api/day/${date}/inbox`, {
+    request<InboxItem>(`/api/day/${date}/inbox`, {
       method: "POST",
       body: JSON.stringify({ text }),
     }),
   triageInbox: (id: number) =>
-    request<import("./types").InboxItem>(`/api/inbox/${id}/triage`, { method: "POST" }),
+    request<InboxItem>(`/api/inbox/${id}/triage`, { method: "POST" }),
   promoteInbox: (id: number, body: Record<string, unknown>) =>
-    request<import("./types").Block>(`/api/inbox/${id}/promote`, {
+    request<Block>(`/api/inbox/${id}/promote`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  shutdown: (date: string) =>
-    request<{ ok: boolean; warnings: string[]; streak: number }>(`/api/day/${date}/shutdown`, {
+  /**
+   * `confirmed: false` asks the server for warnings first and records the
+   * shutdown only when there are none; `true` records it regardless.
+   */
+  shutdown: (date: string, confirmed: boolean) =>
+    request<ShutdownResult>(`/api/day/${date}/shutdown`, {
       method: "POST",
-      body: JSON.stringify({ confirmed: true }),
+      body: JSON.stringify({ confirmed }),
     }),
-  stats: (range = "7d") =>
-    request<import("./types").StatsResponse>(`/api/stats?range=${range}`),
+  stats: (range = "7d") => request<StatsResponse>(`/api/stats?range=${range}`),
 };

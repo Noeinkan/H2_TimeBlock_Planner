@@ -1,6 +1,39 @@
 export type BlockCategory = "deep" | "shallow" | "break" | "meeting" | "buffer";
 export type BlockStatus = "planned" | "in_progress" | "done" | "partial" | "skipped";
 
+export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
+  "deep",
+  "shallow",
+  "meeting",
+  "break",
+  "buffer",
+];
+
+export const CATEGORY_LABELS: Record<BlockCategory, string> = {
+  deep: "Deep work",
+  shallow: "Shallow work",
+  meeting: "Meeting",
+  break: "Break",
+  buffer: "Buffer",
+};
+
+export const STATUS_LABELS: Record<BlockStatus, string> = {
+  planned: "Planned",
+  in_progress: "In progress",
+  done: "Done",
+  partial: "Partial",
+  skipped: "Skipped",
+};
+
+/** Mirror of ALLOWED_STATUS_TRANSITIONS in apps/api/app/models.py. */
+export const ALLOWED_STATUS_TRANSITIONS: Record<BlockStatus, readonly BlockStatus[]> = {
+  planned: ["in_progress", "done", "partial", "skipped"],
+  in_progress: ["done", "partial", "skipped"],
+  done: [],
+  partial: [],
+  skipped: [],
+};
+
 export interface Block {
   id: number;
   day_id: number;
@@ -36,6 +69,12 @@ export interface DayBundle {
   notes: string;
   grateful: string;
   shutdown: { done: boolean; at: string | null };
+}
+
+export interface ShutdownResult {
+  ok: boolean;
+  warnings: string[];
+  streak: number;
 }
 
 export interface StatsResponse {

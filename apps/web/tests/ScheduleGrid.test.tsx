@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, createEvent } from "@testing-library/react";
 import { ScheduleGrid } from "../src/components/ScheduleGrid/ScheduleGrid";
 import type { Block } from "../src/types";
 
@@ -43,11 +43,23 @@ vi.mock("../src/api/client", () => ({
     ),
     deleteBlock: vi.fn().mockResolvedValue(undefined),
     redraw: vi.fn(),
-    promoteInbox: vi.fn(),
+    promoteInbox: vi.fn().mockImplementation((id: number, body: Record<string, unknown>) =>
+      Promise.resolve({
+        id: 100 + id,
+        day_id: 1,
+        start_utc: body.start_utc,
+        end_utc: body.end_utc,
+        title: body.title,
+        category: "shallow",
+        notes: "",
+        status: "planned",
+      })
+    ),
   },
   ApiError: class extends Error {
     status = 409;
   },
+  errorMessage: (e: unknown, fallback: string) => (e instanceof Error && e.message) || fallback,
 }));
 
 const existingBlocks: Block[] = [];
@@ -87,7 +99,7 @@ describe("ScheduleGrid", () => {
     const { api } = await import("../src/api/client");
     Object.values(api).forEach((fn) => {
       if (typeof (fn as { mockClear?: unknown }).mockClear === "function") {
-        (fn as { mockClear: () => void }).mockClear();
+        (fn as unknown as { mockClear: () => void }).mockClear();
       }
     });
   });
@@ -98,7 +110,6 @@ describe("ScheduleGrid", () => {
         date="2026-07-01"
         blocks={existingBlocks}
         onBlocksChange={vi.fn()}
-        onToast={vi.fn()}
       />
     );
     expect(screen.getByTestId("schedule-grid")).toBeInTheDocument();
@@ -106,7 +117,7 @@ describe("ScheduleGrid", () => {
 
   it("shows redraw button", () => {
     render(
-      <ScheduleGrid date="2026-07-01" blocks={[]} onBlocksChange={vi.fn()} onToast={vi.fn()} />
+      <ScheduleGrid date="2026-07-01" blocks={[]} onBlocksChange={vi.fn()} />
     );
     expect(screen.getByText("Redraw from now")).toBeInTheDocument();
   });
@@ -120,7 +131,6 @@ describe("ScheduleGrid", () => {
         date="2026-07-01"
         blocks={[block]}
         onBlocksChange={onBlocksChange}
-        onToast={vi.fn()}
       />
     );
 
@@ -148,7 +158,6 @@ describe("ScheduleGrid", () => {
         date="2026-07-01"
         blocks={[]}
         onBlocksChange={onBlocksChange}
-        onToast={vi.fn()}
       />
     );
 
@@ -192,7 +201,6 @@ describe("ScheduleGrid", () => {
         date="2026-07-01"
         blocks={[block]}
         onBlocksChange={onBlocksChange}
-        onToast={vi.fn()}
       />
     );
 
@@ -245,7 +253,6 @@ describe("ScheduleGrid", () => {
         date="2026-07-01"
         blocks={[block]}
         onBlocksChange={vi.fn()}
-        onToast={vi.fn()}
       />
     );
 
@@ -270,7 +277,6 @@ describe("ScheduleGrid", () => {
         date="2026-07-01"
         blocks={[block]}
         onBlocksChange={onBlocksChange}
-        onToast={vi.fn()}
       />
     );
 
@@ -299,7 +305,6 @@ describe("ScheduleGrid", () => {
         date="2026-07-01"
         blocks={[block]}
         onBlocksChange={vi.fn()}
-        onToast={vi.fn()}
       />
     );
 
@@ -333,7 +338,6 @@ describe("ScheduleGrid", () => {
         date="2026-07-01"
         blocks={[block]}
         onBlocksChange={onBlocksChange}
-        onToast={vi.fn()}
       />
     );
 
@@ -345,6 +349,38 @@ describe("ScheduleGrid", () => {
       expect(api.deleteBlock).toHaveBeenCalledWith(42);
     });
     expect(onBlocksChange).toHaveBeenCalledWith([]);
+  });
+
+  it("dropping an inbox item promotes it to a block titled with the item text", async () => {
+    const { api } = await import("../src/api/client");
+    const onBlocksChange = vi.fn();
+    const onInboxPromoted = vi.fn();
+    render(
+      <ScheduleGrid
+        date="2026-07-01"
+        blocks={[]}
+        onBlocksChange={onBlocksChange}
+        onInboxPromoted={onInboxPromoted}
+      />
+    );
+    const payload = JSON.stringify({ id: 7, text: "Call the supplier" });
+    const grid = screen.getByTestId("schedule-grid");
+    const drop = createEvent.drop(grid, {
+      dataTransfer: {
+        types: ["application/x-timeblock-inbox"],
+        getData: (type: string) => (type === "application/x-timeblock-inbox" ? payload : ""),
+      },
+    });
+    // jsdom has no DragEvent, so clientY has to be attached by hand.
+    Object.defineProperty(drop, "clientY", { value: 0 });
+    fireEvent(grid, drop);
+    await waitFor(() => expect(onInboxPromoted).toHaveBeenCalled());
+    const [id, body] = (api.promoteInbox as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(id).toBe(7);
+    expect(body.title).toBe("Call the supplier");
+    expect(onInboxPromoted.mock.calls[0][0]).toBe(7);
+    // Nothing is left armed: a later click creates an ordinary block.
+    expect(api.createBlock).not.toHaveBeenCalled();
   });
 
   it("saves a date move by re-fetching the day bundle", async () => {
@@ -361,7 +397,6 @@ describe("ScheduleGrid", () => {
         date="2026-07-01"
         blocks={[block]}
         onBlocksChange={onBlocksChange}
-        onToast={vi.fn()}
         refresh={refresh}
       />
     );
