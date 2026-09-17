@@ -39,7 +39,11 @@ def check_shutdown_warnings(session: Session, day: Day) -> list[str]:
     now = utc_now()
     blocks = session.exec(select(Block).where(Block.day_id == day.id)).all()
     for block in blocks:
-        start = block.start_utc.replace(tzinfo=now.tzinfo) if block.start_utc.tzinfo is None else block.start_utc
+        start = (
+            block.start_utc.replace(tzinfo=now.tzinfo)
+            if block.start_utc.tzinfo is None
+            else block.start_utc
+        )
         if start < now and block.status == BlockStatus.planned:
             warnings.append(f"Past block '{block.title or 'Untitled'}' has no outcome")
     from app.models import CaptureInboxItem, TopPriority
@@ -59,7 +63,9 @@ def check_shutdown_warnings(session: Session, day: Day) -> list[str]:
     return warnings
 
 
-def deep_hours_for_blocks(blocks: list[Block], status_filter: set[BlockStatus] | None = None) -> float:
+def deep_hours_for_blocks(
+    blocks: list[Block], status_filter: set[BlockStatus] | None = None
+) -> float:
     total = 0.0
     for b in blocks:
         if b.category != BlockCategory.deep:

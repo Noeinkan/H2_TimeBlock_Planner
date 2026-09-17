@@ -1,8 +1,10 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
+from freezegun import freeze_time
 
 
 def test_stats_7d(auth_client):
-    base = datetime(2026, 7, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 7, 1, tzinfo=UTC)
     auth_client.post(
         "/api/blocks",
         json={
@@ -14,7 +16,9 @@ def test_stats_7d(auth_client):
         },
     )
     auth_client.post("/api/day/2026-07-01/shutdown", json={"confirmed": True})
-    r = auth_client.get("/api/stats?range=7d")
+    # The 7-day window ends "today": pin it so 2026-07-01 stays inside it.
+    with freeze_time("2026-07-03 12:00:00"):
+        r = auth_client.get("/api/stats?range=7d")
     assert r.status_code == 200
     data = r.json()
     assert data["range"] == "7d"

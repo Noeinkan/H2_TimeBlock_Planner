@@ -1,14 +1,13 @@
-import os
 from collections.abc import Generator
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine, select
+from sqlmodel import Session, SQLModel, create_engine
 
 from app.auth import hash_password, reset_rate_limits
 from app.config import Settings, get_settings, reset_settings_cache
-from app.db import get_engine, get_session, init_db
+from app.db import get_session
 from app.main import create_app
 from app.models import User
 

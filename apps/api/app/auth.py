@@ -1,12 +1,11 @@
 import hashlib
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Cookie, Depends, HTTPException, Request, Response, status
 from sqlmodel import Session
 
-from app.config import Settings, get_settings
+from app.config import Settings
 from app.db import get_session
 from app.models import SessionRecord, User
 from app.passwords import hash_password, verify_password  # noqa: F401 — re-exported for tests
@@ -29,7 +28,7 @@ def _client_ip(request: Request) -> str:
 
 def check_rate_limit(ip: str, settings: Settings) -> None:
     key = _ip_hash(ip)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     window = timedelta(seconds=settings.rate_limit_window_seconds)
     failures = [t for t in _failure_log[key] if now - t < window]
     _failure_log[key] = failures
@@ -44,7 +43,7 @@ def check_rate_limit(ip: str, settings: Settings) -> None:
 
 def record_login_attempt(ip: str, success: bool, settings: Settings) -> None:
     key = _ip_hash(ip)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if not success:
         _failure_log[key].append(now)
     else:
@@ -58,7 +57,7 @@ def create_session(
     user_agent: str,
     settings: Settings,
 ) -> SessionRecord:
-    expires = datetime.now(timezone.utc) + timedelta(days=settings.session_days)
+    expires = datetime.now(UTC) + timedelta(days=settings.session_days)
     record = SessionRecord(
         user_id=user.id,
         expires_at=expires,
@@ -89,14 +88,14 @@ def clear_session_cookie(response: Response) -> None:
 
 def get_user_from_session(
     session: Session,
-    session_id: Optional[str],
-) -> Optional[User]:
+    session_id: str | None,
+) -> User | None:
     if not session_id:
         return None
     record = session.get(SessionRecord, session_id)
     if not record:
         return None
-    if record.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
+    if record.expires_at.replace(tzinfo=UTC) < datetime.now(UTC):
         session.delete(record)
         session.commit()
         return None
@@ -106,7 +105,7 @@ def get_user_from_session(
 def get_current_user(
     request: Request,
     session: Session = Depends(get_session),
-    session_id: Optional[str] = Cookie(default=None, alias=SESSION_COOKIE),
+    session_id: str | None = Cookie(default=None, alias=SESSION_COOKIE),
 ) -> User:
     user = get_user_from_session(session, session_id)
     if not user:

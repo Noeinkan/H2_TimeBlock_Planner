@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session
@@ -7,10 +7,8 @@ from app.auth import get_current_user
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.models import Block, CaptureInboxItem, User
-from app.routers.day import _validate_date
 from app.schemas import BlockOut, InboxItemOut, InboxPromote
 from app.services.overlap import has_overlap, validate_duration_seconds
-from app.services.shutdown import get_or_create_day
 from app.timeutils import utc_now
 
 router = APIRouter(prefix="/inbox", tags=["inbox"])
@@ -18,8 +16,8 @@ router = APIRouter(prefix="/inbox", tags=["inbox"])
 
 def _ensure_aware(dt: datetime) -> datetime:
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 @router.post("/{item_id}/triage", response_model=InboxItemOut)
@@ -54,8 +52,9 @@ def promote_item(
     item = session.get(CaptureInboxItem, item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Inbox item not found")
-    from app.models import Day
     from sqlmodel import select
+
+    from app.models import Day
 
     day = session.get(Day, item.day_id)
     if not day or day.user_id != user.id:
@@ -66,7 +65,7 @@ def promote_item(
     try:
         validate_duration_seconds(start, end, settings.min_block_seconds)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     blocks = list(session.exec(select(Block).where(Block.day_id == day.id)).all())
     conflict = has_overlap(blocks, start, end)

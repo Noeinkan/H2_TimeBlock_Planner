@@ -1,9 +1,8 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 from fastapi import HTTPException
 
 from app.routers.day import _validate_date
-from tests.conftest import TEST_USER
 
 
 def _iso(dt: datetime) -> str:
@@ -71,3 +70,25 @@ def test_invalid_date_path_returns_400(auth_client):
     assert r.status_code == 400
     r2 = auth_client.get("/api/day/2026-02-31")
     assert r2.status_code == 400
+
+
+def test_datetimes_are_serialised_with_utc_offset(auth_client):
+    # Browsers parse a timestamp without an offset as local time, which moved
+    # blocks by an hour during British Summer Time.
+    r = auth_client.post(
+        "/api/blocks",
+        json={
+            "date": "2026-08-22",
+            "start_utc": "2026-08-22T06:00:00Z",
+            "end_utc": "2026-08-22T07:00:00Z",
+            "title": "Summer block",
+            "category": "deep",
+        },
+    )
+    assert r.status_code == 201
+    assert r.json()["start_utc"] == "2026-08-22T06:00:00Z"
+    auth_client.post("/api/day/2026-08-22/inbox", json={"text": "note"})
+    bundle = auth_client.get("/api/day/2026-08-22").json()
+    assert bundle["blocks"][0]["start_utc"] == "2026-08-22T06:00:00Z"
+    assert bundle["blocks"][0]["end_utc"] == "2026-08-22T07:00:00Z"
+    assert bundle["inbox"][0]["created_at"].endswith("Z")

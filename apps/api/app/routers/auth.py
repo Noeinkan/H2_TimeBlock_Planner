@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlmodel import Session, select
 
 from app.auth import (
-    SESSION_COOKIE,
     _client_ip,
     check_rate_limit,
     clear_session_cookie,
@@ -64,7 +63,9 @@ def change_password(
     settings: Settings = Depends(get_settings),
 ):
     if not verify_password(body.current_password, user.password_hash):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password incorrect")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Current password incorrect"
+        )
     user.password_hash = hash_password(body.new_password, settings.bcrypt_rounds)
     session.add(user)
     session.commit()

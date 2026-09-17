@@ -26,7 +26,7 @@ class _DayLockPool:
     def __init__(self, max_keys: int = 1024) -> None:
         self._max = max_keys
         self._lock = threading.Lock()
-        self._keys: "OrderedDict[tuple[int, str], threading.Lock]" = OrderedDict()
+        self._keys: OrderedDict[tuple[int, str], threading.Lock] = OrderedDict()
 
     def acquire(self, user_id: int, date: str) -> threading.Lock:
         key = (user_id, date)
@@ -111,7 +111,7 @@ def create_block(
     try:
         validate_duration_seconds(start, end, settings.min_block_seconds)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     locks = _acquire_two(user.id, body.date, body.date)
     acquired = False
@@ -169,7 +169,7 @@ def update_block(
         try:
             validate_duration_seconds(start, end, settings.min_block_seconds)
         except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=str(e)) from e
 
     acquired = False
     locks: tuple[threading.Lock, ...] = ()

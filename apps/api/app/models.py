@@ -1,6 +1,5 @@
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Optional
 from uuid import uuid4
 
 from sqlmodel import Field, Relationship, SQLModel
@@ -27,7 +26,7 @@ class BlockStatus(str, Enum):
 
 
 class User(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     username: str = Field(unique=True, index=True)
     password_hash: str
     created_at: datetime = Field(default_factory=_utcnow)
@@ -45,20 +44,20 @@ class SessionRecord(SQLModel, table=True):
 
 
 class LoginAttempt(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     ip_hash: str = Field(index=True)
     ts: datetime = Field(default_factory=_utcnow)
     success: bool = False
 
 
 class Day(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="user.id", index=True)
     date: str = Field(index=True)  # YYYY-MM-DD London-local
     notes: str = ""
     grateful: str = ""
     shutdown_done: bool = False
-    shutdown_at: Optional[datetime] = None
+    shutdown_at: datetime | None = None
     shutdown_streak_snapshot: int = 0
 
     blocks: list["Block"] = Relationship(back_populates="day")
@@ -67,29 +66,29 @@ class Day(SQLModel, table=True):
 
 
 class TopPriority(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     day_id: int = Field(foreign_key="day.id", index=True)
     position: int
     text: str = ""
     done: bool = False
-    completed_at: Optional[datetime] = None
+    completed_at: datetime | None = None
 
-    day: Optional[Day] = Relationship(back_populates="top_priorities")
+    day: Day | None = Relationship(back_populates="top_priorities")
 
 
 class CaptureInboxItem(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     day_id: int = Field(foreign_key="day.id", index=True)
     text: str
     created_at: datetime = Field(default_factory=_utcnow)
-    triaged_at: Optional[datetime] = None
-    promoted_block_id: Optional[int] = Field(default=None, foreign_key="block.id")
+    triaged_at: datetime | None = None
+    promoted_block_id: int | None = Field(default=None, foreign_key="block.id")
 
-    day: Optional[Day] = Relationship(back_populates="inbox_items")
+    day: Day | None = Relationship(back_populates="inbox_items")
 
 
 class Block(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     day_id: int = Field(foreign_key="day.id", index=True)
     start_utc: datetime
     end_utc: datetime
@@ -101,7 +100,27 @@ class Block(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)
 
-    day: Optional[Day] = Relationship(back_populates="blocks")
+    day: Day | None = Relationship(back_populates="blocks")
+
+
+class DayTemplate(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    name: str
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
+class DayTemplateBlock(SQLModel, table=True):
+    """A block of a saved day, stored as London wall-clock minutes from local
+    midnight (0..1440) so it lands at the same local time in any season."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    template_id: int = Field(foreign_key="daytemplate.id", index=True)
+    start_minute: int
+    end_minute: int
+    title: str = ""
+    category: BlockCategory = BlockCategory.shallow
+    notes: str = ""
 
 
 ALLOWED_STATUS_TRANSITIONS: dict[BlockStatus, set[BlockStatus]] = {

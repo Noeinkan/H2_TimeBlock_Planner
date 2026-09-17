@@ -1,30 +1,22 @@
-import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 
 from app.auth import get_current_user
-from app.config import Settings, get_settings
 from app.db import get_session
 from app.models import (
-    ALLOWED_STATUS_TRANSITIONS,
     Block,
-    BlockStatus,
     CaptureInboxItem,
     TopPriority,
     User,
 )
 from app.schemas import (
-    BlockCreate,
     BlockOut,
-    BlockUpdate,
     DayBundle,
     DayUpdate,
     InboxCreate,
     InboxItemOut,
-    InboxPromote,
-    RedrawRequest,
     ShutdownInfo,
     ShutdownRequest,
     ShutdownResponse,
@@ -32,7 +24,6 @@ from app.schemas import (
     TopPriorityOut,
     TopPriorityUpdate,
 )
-from app.services.overlap import has_overlap, validate_duration_seconds
 from app.services.shutdown import (
     check_shutdown_warnings,
     compute_shutdown_streak,
@@ -47,7 +38,13 @@ def _validate_date(date: str) -> None:
     try:
         datetime.strptime(date, "%Y-%m-%d")
     except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="date must be a valid YYYY-MM-DD")
+        raise HTTPException(
+            status_code=400, detail="date must be a valid YYYY-MM-DD"
+        ) from None
+
+
+def _previous_date(date: str) -> str:
+    return (datetime.strptime(date, "%Y-%m-%d").date() - timedelta(days=1)).isoformat()
 
 
 def _build_bundle(session: Session, day) -> DayBundle:
@@ -195,6 +192,13 @@ def shutdown_day(
     _validate_date(date)
     day = get_or_create_day(session, user.id, date)
     warnings = check_shutdown_warnings(session, day)
+    if warnings and not body.confirmed:
+        # Unconfirmed shutdown with open items: report them and record nothing,
+        # so the client can ask the user to confirm. The streak shown is the
+        # one as it stands, i.e. without counting this (unrecorded) day.
+        streak_end = date if day.shutdown_done else _previous_date(date)
+        streak = compute_shutdown_streak(session, user.id, streak_end)
+        return ShutdownResponse(ok=False, warnings=warnings, streak=streak)
     day.shutdown_done = True
     day.shutdown_at = utc_now()
     streak = compute_shutdown_streak(session, user.id, date)

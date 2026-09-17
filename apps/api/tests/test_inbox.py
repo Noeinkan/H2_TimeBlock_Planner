@@ -1,8 +1,8 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 def _block_payload(date: str, start_h: int, end_h: int):
-    base = datetime(2026, 7, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 7, 1, tzinfo=UTC)
     return {
         "date": date,
         "start_utc": base.replace(hour=start_h, minute=0).isoformat(),
@@ -23,7 +23,7 @@ def test_inbox_add_and_triage(auth_client):
 def test_inbox_promote_creates_block(auth_client):
     r = auth_client.post("/api/day/2026-07-01/inbox", json={"text": "Write report"})
     item_id = r.json()["id"]
-    base = datetime(2026, 7, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 7, 1, tzinfo=UTC)
     r2 = auth_client.post(
         f"/api/inbox/{item_id}/promote",
         json={

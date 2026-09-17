@@ -1,9 +1,16 @@
 from datetime import datetime
-from typing import Any, Optional
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 from app.models import BlockCategory, BlockStatus
+from app.timeutils import ensure_utc
+
+# SQLite hands datetimes back without a timezone. Serialised as-is they read
+# "2026-08-22T06:00:00", which browsers parse as *local* time, shifting every
+# block by the viewer's UTC offset (an hour during British Summer Time). Every
+# datetime the API returns goes through this so it carries an explicit "Z".
+UtcDatetime = Annotated[datetime, AfterValidator(ensure_utc)]
 
 
 def _truncate_to_minute(dt: Any) -> Any:
@@ -28,8 +35,8 @@ class PasswordChangeRequest(BaseModel):
 class BlockOut(BaseModel):
     id: int
     day_id: int
-    start_utc: datetime
-    end_utc: datetime
+    start_utc: UtcDatetime
+    end_utc: UtcDatetime
     title: str
     category: BlockCategory
     notes: str
@@ -56,14 +63,14 @@ class BlockCreate(BaseModel):
 
 
 class BlockUpdate(BaseModel):
-    start_utc: Optional[datetime] = None
-    end_utc: Optional[datetime] = None
-    title: Optional[str] = Field(default=None, max_length=200)
-    category: Optional[BlockCategory] = None
-    notes: Optional[str] = None
-    status: Optional[BlockStatus] = None
+    start_utc: datetime | None = None
+    end_utc: datetime | None = None
+    title: str | None = Field(default=None, max_length=200)
+    category: BlockCategory | None = None
+    notes: str | None = None
+    status: BlockStatus | None = None
     # Optional cross-day move (B3). Validated by `_validate_date` in routers.
-    date: Optional[str] = None
+    date: str | None = None
 
     @field_validator("start_utc", "end_utc", mode="after")
     @classmethod
@@ -81,28 +88,28 @@ class TopPriorityOut(BaseModel):
     position: int
     text: str
     done: bool
-    completed_at: Optional[datetime] = None
+    completed_at: UtcDatetime | None = None
 
     model_config = {"from_attributes": True}
 
 
 class TopPriorityCreate(BaseModel):
     text: str
-    position: Optional[int] = None
+    position: int | None = None
 
 
 class TopPriorityUpdate(BaseModel):
-    text: Optional[str] = None
-    done: Optional[bool] = None
-    position: Optional[int] = None
+    text: str | None = None
+    done: bool | None = None
+    position: int | None = None
 
 
 class InboxItemOut(BaseModel):
     id: int
     text: str
-    created_at: datetime
-    triaged_at: Optional[datetime] = None
-    promoted_block_id: Optional[int] = None
+    created_at: UtcDatetime
+    triaged_at: UtcDatetime | None = None
+    promoted_block_id: int | None = None
 
     model_config = {"from_attributes": True}
 
@@ -114,13 +121,13 @@ class InboxCreate(BaseModel):
 class InboxPromote(BaseModel):
     start_utc: datetime
     end_utc: datetime
-    title: Optional[str] = None
+    title: str | None = None
     category: BlockCategory = BlockCategory.shallow
 
 
 class ShutdownInfo(BaseModel):
     done: bool
-    at: Optional[datetime] = None
+    at: UtcDatetime | None = None
 
 
 class DayBundle(BaseModel):
@@ -134,8 +141,8 @@ class DayBundle(BaseModel):
 
 
 class DayUpdate(BaseModel):
-    notes: Optional[str] = None
-    grateful: Optional[str] = None
+    notes: str | None = None
+    grateful: str | None = None
 
 
 class ShutdownRequest(BaseModel):
@@ -146,6 +153,50 @@ class ShutdownResponse(BaseModel):
     ok: bool
     warnings: list[str]
     streak: int
+
+
+class TemplateBlockOut(BaseModel):
+    start_minute: int
+    end_minute: int
+    title: str
+    category: BlockCategory
+    notes: str
+
+    model_config = {"from_attributes": True}
+
+
+class DayTemplateOut(BaseModel):
+    id: int
+    name: str
+    created_at: UtcDatetime
+    blocks: list[TemplateBlockOut]
+
+
+class DayTemplateCreate(BaseModel):
+    name: str
+    from_date: str
+
+
+class TemplateApplyRequest(BaseModel):
+    date: str
+
+
+class TemplateApplyResponse(BaseModel):
+    bundle: DayBundle
+    created: int
+    skipped: int
+
+
+class WeekDay(BaseModel):
+    date: str
+    blocks: list[BlockOut]
+    shutdown_done: bool
+    deep_planned_hours: float
+    deep_done_hours: float
+
+
+class WeekResponse(BaseModel):
+    days: list[WeekDay]
 
 
 class StatsDay(BaseModel):

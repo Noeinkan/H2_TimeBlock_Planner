@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from sqlmodel import Session, select
 
-from app.models import Block, BlockCategory, BlockStatus, Day
+from app.models import Block, BlockStatus, Day
 from app.schemas import StatsDay, StatsResponse
 from app.services.shutdown import compute_shutdown_streak, deep_hours_for_blocks
 from app.timeutils import london_date_str, parse_london_date, utc_now

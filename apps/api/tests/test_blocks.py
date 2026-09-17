@@ -1,8 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 
 
-def _block_payload(date: str, start_h: int, start_m: int, end_h: int, end_m: int, title: str = "Work"):
-    base = datetime(2026, 7, 1, tzinfo=timezone.utc)
+def _block_payload(
+    date: str, start_h: int, start_m: int, end_h: int, end_m: int, title: str = "Work"
+):
+    base = datetime(2026, 7, 1, tzinfo=UTC)
     start = base.replace(hour=start_h, minute=start_m)
     end = base.replace(hour=end_h, minute=end_m)
     return {
@@ -34,8 +36,8 @@ def test_overlap_returns_409(auth_client):
 def test_move_block(auth_client):
     r = auth_client.post("/api/blocks", json=_block_payload("2026-07-01", 9, 0, 10, 30))
     block_id = r.json()["id"]
-    start = datetime(2026, 7, 1, 10, 0, tzinfo=timezone.utc)
-    end = datetime(2026, 7, 1, 11, 15, tzinfo=timezone.utc)
+    start = datetime(2026, 7, 1, 10, 0, tzinfo=UTC)
+    end = datetime(2026, 7, 1, 11, 15, tzinfo=UTC)
     r2 = auth_client.patch(
         f"/api/blocks/{block_id}",
         json={"start_utc": start.isoformat(), "end_utc": end.isoformat()},
@@ -54,7 +56,7 @@ def test_mark_done(auth_client):
 
 def test_redraw_from_now(auth_client):
     auth_client.post("/api/blocks", json=_block_payload("2026-07-01", 6, 0, 7, 0, "Morning"))
-    from_dt = datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc)
+    from_dt = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
     r = auth_client.post(
         "/api/blocks/redraw",
         json={"date": "2026-07-01", "from_utc": from_dt.isoformat()},
@@ -102,8 +104,8 @@ def test_move_block_across_days(auth_client):
     """B3: PATCH a block to a different day with no overlap succeeds."""
     r = auth_client.post("/api/blocks", json=_block_payload("2026-07-01", 9, 0, 10, 0, "Move me"))
     block_id = r.json()["id"]
-    start = datetime(2026, 7, 1, 9, 0, tzinfo=timezone.utc)
-    end = datetime(2026, 7, 1, 10, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 7, 1, 9, 0, tzinfo=UTC)
+    end = datetime(2026, 7, 1, 10, 0, tzinfo=UTC)
     r2 = auth_client.patch(
         f"/api/blocks/{block_id}",
         json={"date": "2026-07-02", "start_utc": start.isoformat(), "end_utc": end.isoformat()},
@@ -122,8 +124,8 @@ def test_move_block_across_days_overlap_returns_409(auth_client):
     auth_client.post("/api/blocks", json=_block_payload("2026-07-02", 9, 0, 10, 0, "Existing"))
     r = auth_client.post("/api/blocks", json=_block_payload("2026-07-01", 9, 0, 10, 0, "Moving"))
     block_id = r.json()["id"]
-    start = datetime(2026, 7, 1, 9, 0, tzinfo=timezone.utc)
-    end = datetime(2026, 7, 1, 10, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 7, 1, 9, 0, tzinfo=UTC)
+    end = datetime(2026, 7, 1, 10, 0, tzinfo=UTC)
     r2 = auth_client.patch(
         f"/api/blocks/{block_id}",
         json={"date": "2026-07-02", "start_utc": start.isoformat(), "end_utc": end.isoformat()},
@@ -140,7 +142,7 @@ def test_create_block_with_seconds_truncated(auth_client):
     doesn't 400."""
     payload = _block_payload("2026-07-01", 9, 0, 10, 0, "With seconds")
     # Inject seconds/microseconds that would fail the whole-minute duration check.
-    base = datetime(2026, 7, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 7, 1, tzinfo=UTC)
     payload["start_utc"] = base.replace(hour=9, minute=0, second=12, microsecond=345000).isoformat()
     payload["end_utc"] = base.replace(hour=10, minute=0, second=27, microsecond=789000).isoformat()
     r = auth_client.post("/api/blocks", json=payload)
