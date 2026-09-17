@@ -13,7 +13,30 @@
 
   handle {
     root * /srv
-    try_files {path} /index.html
-    file_server
+
+    # `route` keeps the written order. Caddy's default order would run `header`
+    # before `try_files`, so the matchers below would see the requested path
+    # instead of the file actually served: an SPA deep link (served as
+    # /index.html) would miss no-cache, and a missing /assets/* file (also
+    # served as /index.html) would be marked immutable for a year.
+    route {
+      try_files {path} /index.html
+
+      # Must be revalidated on every load, or updates never reach users.
+      @revalidate path / /index.html /sw.js /manifest.webmanifest
+      header @revalidate Cache-Control "no-cache"
+
+      # Vite content-hashed build output: safe to cache forever.
+      @hashedAssets path /assets/*
+      header @hashedAssets Cache-Control "public, max-age=31536000, immutable"
+
+      @serviceWorker path /sw.js
+      header @serviceWorker Service-Worker-Allowed "/"
+
+      @manifest path /manifest.webmanifest
+      header @manifest Content-Type "application/manifest+json"
+
+      file_server
+    }
   }
 }
