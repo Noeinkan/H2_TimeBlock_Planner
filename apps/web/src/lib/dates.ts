@@ -35,6 +35,17 @@ export function relativeDayLabel(dateStr: string, today = londonDateStr()): stri
   return null;
 }
 
+/** "15 – 21 Sept" or "29 Sept – 5 Oct" for the 7 days starting at `monday`. */
+export function formatWeekRange(monday: string): string {
+  const sunday = addDays(monday, 6);
+  const day = (d: string) => utcNoon(d).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric" });
+  const dayMonth = (d: string) =>
+    utcNoon(d).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+  return monday.slice(0, 7) === sunday.slice(0, 7)
+    ? `${day(monday)} – ${dayMonth(sunday)}`
+    : `${dayMonth(monday)} – ${dayMonth(sunday)}`;
+}
+
 /** Monday of the week containing the date. */
 export function startOfWeek(dateStr: string): string {
   const weekday = utcNoon(dateStr).getUTCDay(); // 0 = Sunday

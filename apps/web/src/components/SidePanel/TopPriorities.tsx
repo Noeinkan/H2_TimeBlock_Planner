@@ -123,7 +123,7 @@ export function TopPriorities({ date, items, onChange }: TopPrioritiesProps) {
             <button
               type="button"
               aria-label={`Remove "${p.text}"`}
-              className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 print:hidden"
               onClick={() => remove(p)}
             >
               <X className="h-3.5 w-3.5" aria-hidden />
@@ -132,7 +132,7 @@ export function TopPriorities({ date, items, onChange }: TopPrioritiesProps) {
         ))}
       </ol>
       {items.length < MAX_PRIORITIES && (
-        <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-dashed border-zinc-200 pl-2.5 pr-1 transition focus-within:border-solid focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-500/10">
+        <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-dashed print:hidden border-zinc-200 pl-2.5 pr-1 transition focus-within:border-solid focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-500/10">
           <Plus className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
           <input
             className="h-9 min-w-0 flex-1 bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-400"

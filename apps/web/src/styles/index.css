@@ -110,3 +110,27 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* Paper: one A4 page with the schedule on the left and the day's notes on the
+   right. Buttons and inputs are hidden with `print:hidden` in the components;
+   the rules here only undo the screen layout (fixed heights, scroll areas). */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .card {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+  /* Set per grid from its height so the whole day fits on the page. */
+  .print-zoom {
+    zoom: var(--print-zoom, 1);
+  }
+}

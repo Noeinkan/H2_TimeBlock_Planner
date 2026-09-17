@@ -12,11 +12,11 @@ export function NowLine({ top, gridTop, label }: NowLineProps) {
     <>
       <div
         aria-hidden
-        className="pointer-events-none absolute left-14 right-0 bg-zinc-900/[0.025]"
+        className="pointer-events-none absolute left-14 right-0 bg-zinc-900/[0.025] print:hidden"
         style={{ top: gridTop, height: Math.max(0, top - gridTop) }}
       />
       <div
-        className="pointer-events-none absolute left-0 right-0 z-20 flex items-center"
+        className="pointer-events-none absolute left-0 right-0 z-20 flex items-center print:hidden"
         style={{ top: top - 6 }}
         data-testid="now-line"
       >

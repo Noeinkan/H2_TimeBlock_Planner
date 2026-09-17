@@ -1,10 +1,13 @@
 import type {
   Block,
   DayBundle,
+  DayTemplate,
   InboxItem,
   ShutdownResult,
   StatsResponse,
+  TemplateApplyResult,
   TopPriority,
+  WeekDay,
 } from "../types";
 
 export class ApiError extends Error {
@@ -145,4 +148,18 @@ export const api = {
       body: JSON.stringify({ confirmed }),
     }),
   stats: (range = "7d") => request<StatsResponse>(`/api/stats?range=${range}`),
+  week: (start: string, days = 7) =>
+    request<{ days: WeekDay[] }>(`/api/week?start=${start}&days=${days}`),
+  listTemplates: () => request<DayTemplate[]>("/api/templates"),
+  createTemplate: (name: string, from_date: string) =>
+    request<DayTemplate>("/api/templates", {
+      method: "POST",
+      body: JSON.stringify({ name, from_date }),
+    }),
+  deleteTemplate: (id: number) => request<void>(`/api/templates/${id}`, { method: "DELETE" }),
+  applyTemplate: (id: number, date: string) =>
+    request<TemplateApplyResult>(`/api/templates/${id}/apply`, {
+      method: "POST",
+      body: JSON.stringify({ date }),
+    }),
 };

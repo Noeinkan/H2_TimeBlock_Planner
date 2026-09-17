@@ -76,7 +76,7 @@ export function NotesField({ date, field, label, icon, placeholder, value, onCha
           {icon}
           {label}
         </label>
-        <span className="text-[11px] text-zinc-400" aria-live="polite">
+        <span className="text-[11px] text-zinc-400 print:hidden" aria-live="polite">
           {saveState === "saving" && "Saving…"}
           {saveState === "saved" && "Saved"}
           {saveState === "error" && <span className="text-red-600">Not saved — check connection</span>}
@@ -84,12 +84,16 @@ export function NotesField({ date, field, label, icon, placeholder, value, onCha
       </div>
       <textarea
         id={id}
-        className="input min-h-[84px] resize-y"
+        className="input min-h-[84px] resize-y print:hidden"
         placeholder={placeholder}
         value={value}
         onChange={(e) => handleChange(e.target.value)}
         onBlur={() => void flush()}
       />
+      {/* A textarea prints clipped to its box; paper gets the full text instead. */}
+      <p className="hidden min-h-[3rem] whitespace-pre-wrap text-sm leading-relaxed text-zinc-800 print:block">
+        {value}
+      </p>
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, LogOut, MoreHorizontal } from "lucide-react";
+import { CalendarDays, CalendarRange, Keyboard, LogOut, MoreHorizontal, Printer } from "lucide-react";
 import { api, onUnauthorized } from "./api/client";
 import { Login } from "./components/Login";
 import { DateHeader } from "./components/DateHeader";
@@ -12,19 +12,30 @@ import { SidePanel } from "./components/SidePanel/SidePanel";
 import { useToast } from "./components/toast/toastContext";
 import { LogoMark } from "./components/ui/LogoMark";
 import { Menu } from "./components/ui/Menu";
+import { WeekView } from "./components/Week/WeekView";
 import { useDayBundle } from "./hooks/useDayBundle";
 import { useKeyboardShortcuts, type ShortcutMap } from "./hooks/useKeyboardShortcuts";
 import { useStats } from "./hooks/useStats";
-import { formatShortDate } from "./lib/dates";
+import { useWeek } from "./hooks/useWeek";
+import { clearOfflineData } from "./pwa/clearOfflineData";
+import { OfflineBanner } from "./pwa/OfflineBanner";
+import { formatLongDate, formatShortDate, formatWeekRange, startOfWeek } from "./lib/dates";
 import { addDays, londonDateStr } from "./lib/tz";
 
-type Tab = "schedule" | "side";
+type View = "day" | "week";
+/** On narrow screens the day view shows one pane at a time. */
+type Pane = "schedule" | "side";
+
+const VIEW_KEY = "tb_view";
 
 const SHORTCUTS: ShortcutHelp[] = [
   { keys: ["T"], label: "Go to today" },
-  { keys: ["←", "→"], label: "Previous / next day" },
+  { keys: ["←", "→"], label: "Previous / next day (week in week view)" },
+  { keys: ["D"], label: "Day view" },
+  { keys: ["W"], label: "Week view" },
   { keys: ["N"], label: "New block in the next free slot" },
   { keys: ["C"], label: "Capture a thought to the inbox" },
+  { keys: ["P"], label: "Print" },
   { keys: ["?"], label: "Show keyboard shortcuts" },
 ];
 
@@ -35,27 +46,52 @@ function withUpperCase(map: ShortcutMap): ShortcutMap {
   return out;
 }
 
+function loadView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "week" ? "week" : "day";
+  } catch {
+    return "day";
+  }
+}
+
 export default function App() {
   const toast = useToast();
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [date, setDate] = useState(londonDateStr());
-  const [tab, setTab] = useState<Tab>(() => (window.location.hash === "#side" ? "side" : "schedule"));
+  const [view, setView] = useState<View>(loadView);
+  const [pane, setPane] = useState<Pane>(() => (window.location.hash === "#side" ? "side" : "schedule"));
   const [showShortcuts, setShowShortcuts] = useState(false);
   const gridRef = useRef<ScheduleGridHandle>(null);
+  const today = londonDateStr();
+  const weekStart = startOfWeek(date);
 
-  // Only fetch the day bundle when we know we have a session; this avoids
-  // a 401 race that briefly renders "Not authenticated" inside the app shell.
-  const { bundle, patch, error, refresh } = useDayBundle(authed === true ? date : null);
+  // Only fetch when we know we have a session; this avoids a 401 race that
+  // briefly renders "Not authenticated" inside the app shell.
+  const { bundle, patch, error, refresh } = useDayBundle(authed === true && view === "day" ? date : null);
+  const week = useWeek(authed === true && view === "week" ? weekStart : null);
   const { stats, refresh: refreshStats } = useStats(authed === true ? "7d" : null);
 
   useEffect(() => {
-    const url = tab === "side" ? "#side" : window.location.pathname + window.location.search;
+    const url = pane === "side" ? "#side" : window.location.pathname + window.location.search;
     window.history.replaceState(null, "", url);
-  }, [tab]);
+  }, [pane]);
 
   useEffect(() => {
-    document.title = authed ? `${formatShortDate(date)} · TimeBlock` : "TimeBlock Planner";
-  }, [authed, date]);
+    try {
+      localStorage.setItem(VIEW_KEY, view);
+    } catch {
+      /* not persisted in private mode */
+    }
+  }, [view]);
+
+  useEffect(() => {
+    if (!authed) {
+      document.title = "TimeBlock Planner";
+      return;
+    }
+    const label = view === "week" ? `Week of ${formatWeekRange(weekStart)}` : formatShortDate(date);
+    document.title = `${label} · TimeBlock`;
+  }, [authed, date, view, weekStart]);
 
   // Any 401 from a data fetch (other than login) means the session is gone
   // or invalid. Drop the auth state so the login screen reappears instead
@@ -78,20 +114,32 @@ export default function App() {
     };
   }, []);
 
+  const step = view === "week" ? 7 : 1;
+  const openDay = (d: string) => {
+    setDate(d);
+    setView("day");
+    setPane("schedule");
+  };
+
   useKeyboardShortcuts(
     withUpperCase({
       t: () => setDate(londonDateStr()),
-      ArrowLeft: () => setDate((d) => addDays(d, -1)),
-      ArrowRight: () => setDate((d) => addDays(d, 1)),
+      ArrowLeft: () => setDate((d) => addDays(d, -step)),
+      ArrowRight: () => setDate((d) => addDays(d, step)),
+      d: () => setView("day"),
+      w: () => setView("week"),
       n: () => {
-        setTab("schedule");
+        if (view !== "day") return openDay(date);
+        setPane("schedule");
         gridRef.current?.addBlock();
       },
       c: () => {
-        setTab("side");
-        // The field may only become visible after the tab switch renders.
+        setView("day");
+        setPane("side");
+        // The field may only become visible after the switch renders.
         requestAnimationFrame(() => document.getElementById(QUICK_CAPTURE_ID)?.focus());
       },
+      p: () => window.print(),
       "?": () => setShowShortcuts(true),
     }),
     authed === true
@@ -103,6 +151,8 @@ export default function App() {
     } catch {
       /* the session is dropped locally either way */
     }
+    // Days kept for offline reading must not outlive the session on a shared device.
+    await clearOfflineData();
     setAuthed(false);
   };
 
@@ -114,6 +164,7 @@ export default function App() {
       label="More actions"
       trigger={<MoreHorizontal className="h-5 w-5" aria-hidden />}
       items={[
+        { label: view === "week" ? "Print week" : "Print day", icon: Printer, shortcut: "P", onSelect: () => window.print() },
         { label: "Keyboard shortcuts", icon: Keyboard, shortcut: "?", onSelect: () => setShowShortcuts(true) },
         null,
         { label: "Sign out", icon: LogOut, onSelect: signOut },
@@ -121,43 +172,100 @@ export default function App() {
     />
   );
 
+  const viewSwitch = (
+    <div className="segmented" role="group" aria-label="View">
+      <button type="button" aria-pressed={view === "day"} onClick={() => setView("day")} title="Day view (D)">
+        <CalendarDays className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
+        Day
+      </button>
+      <button type="button" aria-pressed={view === "week"} onClick={() => setView("week")} title="Week view (W)">
+        <CalendarRange className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
+        Week
+      </button>
+    </div>
+  );
+
   return (
-    <div className="flex h-dvh flex-col">
-      <header className="z-30 border-b border-zinc-200/80 bg-white/90 backdrop-blur">
+    <div className="flex h-dvh flex-col print:block print:h-auto">
+      <header className="z-30 border-b border-zinc-200/80 bg-white/90 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-[1440px] items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-6">
           <div className="flex shrink-0 items-center gap-2 sm:border-r sm:border-zinc-200 sm:pr-4">
             <LogoMark className="h-7 w-7" />
             <span className="hidden text-sm font-semibold tracking-tight text-zinc-900 md:inline">TimeBlock</span>
           </div>
           <div className="min-w-0 flex-1">
-            <DateHeader date={date} onDateChange={setDate} />
+            <DateHeader
+              date={date}
+              onDateChange={setDate}
+              step={step}
+              title={view === "week" ? formatWeekRange(weekStart) : undefined}
+            />
           </div>
-          <div className="hidden sm:block">
-            <MetricsBar blocks={bundle?.blocks ?? null} streak={stats?.streak ?? null} />
-          </div>
+          <div className="hidden lg:block">{viewSwitch}</div>
+          {view === "day" && (
+            <div className="hidden sm:block">
+              <MetricsBar blocks={bundle?.blocks ?? null} streak={stats?.streak ?? null} />
+            </div>
+          )}
           {menu}
         </div>
         <div className="flex items-center gap-2 px-3 pb-2.5 lg:hidden">
-          <div className="segmented grid flex-1 grid-cols-2" role="tablist" aria-label="View">
-            <button type="button" role="tab" aria-selected={tab === "schedule"} onClick={() => setTab("schedule")}>
+          <div className="segmented grid flex-1 grid-cols-3" role="tablist" aria-label="View">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "day" && pane === "schedule"}
+              onClick={() => openDay(date)}
+            >
               Schedule
             </button>
-            <button type="button" role="tab" aria-selected={tab === "side"} onClick={() => setTab("side")}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "day" && pane === "side"}
+              onClick={() => {
+                setView("day");
+                setPane("side");
+              }}
+            >
               Priorities
             </button>
+            <button type="button" role="tab" aria-selected={view === "week"} onClick={() => setView("week")}>
+              Week
+            </button>
           </div>
-          <div className="sm:hidden">
-            <MetricsBar blocks={bundle?.blocks ?? null} streak={stats?.streak ?? null} compact />
-          </div>
+          {view === "day" && (
+            <div className="sm:hidden">
+              <MetricsBar blocks={bundle?.blocks ?? null} streak={stats?.streak ?? null} compact />
+            </div>
+          )}
         </div>
       </header>
+      <OfflineBanner />
 
-      <main className="mx-auto min-h-0 w-full max-w-[1440px] flex-1 p-3 sm:p-4 lg:px-6">
-        {!bundle && error && <LoadError message={error} onRetry={() => refresh()} />}
-        {!bundle && !error && <DaySkeleton />}
-        {bundle && (
-          <div className="grid h-full gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <div className={`min-h-0 ${tab === "side" ? "hidden lg:block" : ""}`}>
+      <main className="mx-auto min-h-0 w-full max-w-[1440px] flex-1 p-3 sm:p-4 lg:px-6 print:max-w-none print:p-0">
+        <div className="mb-3 hidden items-baseline justify-between border-b border-zinc-300 pb-2 print:flex">
+          <h1 className="text-xl font-semibold">
+            {view === "week" ? `Week of ${formatWeekRange(weekStart)}` : formatLongDate(date, "")}
+          </h1>
+          <span className="text-xs text-zinc-500">TimeBlock Planner</span>
+        </div>
+
+        {view === "week" && (
+          <WeekView
+            days={week.days}
+            error={week.error}
+            onRetry={() => week.refresh()}
+            today={today}
+            onOpenDay={openDay}
+          />
+        )}
+
+        {view === "day" && !bundle && error && <LoadError message={error} onRetry={() => refresh()} />}
+        {view === "day" && !bundle && !error && <DaySkeleton />}
+        {view === "day" && bundle && (
+          <div className="grid h-full gap-4 lg:grid-cols-[minmax(0,1fr)_360px] print:grid-cols-[minmax(0,1fr)_34%] print:gap-3">
+            <div className={`min-h-0 print:block ${pane === "side" ? "hidden lg:block" : ""}`}>
               <ScheduleGrid
                 ref={gridRef}
                 date={date}
@@ -176,14 +284,14 @@ export default function App() {
               />
             </div>
             <div
-              className={`scroll-thin min-h-0 overflow-y-auto lg:-mr-2 lg:pr-2 ${tab === "schedule" ? "hidden lg:block" : ""}`}
+              className={`scroll-thin min-h-0 overflow-y-auto lg:-mr-2 lg:pr-2 print:block print:overflow-visible ${pane === "schedule" ? "hidden lg:block" : ""}`}
             >
               <SidePanel
                 date={date}
                 bundle={bundle}
                 onBundlePatch={patch}
                 onScheduleInboxItem={(item) => {
-                  setTab("schedule");
+                  setPane("schedule");
                   gridRef.current?.scheduleInboxItem(item);
                 }}
                 onShutdownComplete={(streak) => {

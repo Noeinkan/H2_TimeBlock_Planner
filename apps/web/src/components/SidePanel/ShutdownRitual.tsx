@@ -63,11 +63,14 @@ export function ShutdownRitual({ date, done, doneAt, onComplete }: ShutdownRitua
               </ul>
             </div>
           ) : (
-            <p className="mb-3 text-xs leading-relaxed text-zinc-500">
-              Close the loop: give past blocks an outcome, clear the inbox, then call it a day.
-            </p>
+            <>
+              <p className="hidden text-sm text-zinc-500 print:block">☐ Not shut down yet</p>
+              <p className="mb-3 text-xs leading-relaxed text-zinc-500 print:hidden">
+                Close the loop: give past blocks an outcome, clear the inbox, then call it a day.
+              </p>
+            </>
           )}
-          <div className="flex gap-2">
+          <div className="flex gap-2 print:hidden">
             {warnings && (
               <button type="button" className="btn btn-secondary" onClick={() => setWarnings(null)}>
                 Not yet

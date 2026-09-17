@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { CheckCheck, Plus } from "lucide-react";
+import { CheckCheck, LayoutTemplate, Plus } from "lucide-react";
 import type { Block, InboxItem } from "../../types";
 import { api, errorMessage } from "../../api/client";
 import { blockMinutes, formatDuration } from "../../lib/blocks";
@@ -7,6 +7,7 @@ import { londonDateStr, minutesFromMidnightLondon, parseUtc } from "../../lib/tz
 import { useNow } from "../../hooks/useNow";
 import { useToast } from "../toast/toastContext";
 import { Dialog } from "../ui/Dialog";
+import { TemplatesDialog } from "../Templates/TemplatesDialog";
 import { INBOX_DRAG_TYPE, type InboxDragPayload } from "../SidePanel/inboxDrag";
 import { BlockCard, GhostBlock } from "./Block";
 import { EditBlockDialog } from "./EditBlockDialog";
@@ -23,6 +24,8 @@ const CLICK_BLOCK_MINUTES = 60;
 const HOUR_HEIGHT_PX = 80;
 /** Space above the first hour line so its label isn't cut off. */
 const GRID_TOP_PAD_PX = 12;
+/** Grid height that fits an A4 page under the print header (CSS px at 96 dpi). */
+const PRINT_GRID_MAX_PX = 880;
 /** Where a new block goes on a day other than today when nothing says otherwise. */
 const DEFAULT_START_MINUTE = 9 * 60;
 
@@ -61,6 +64,7 @@ export function ScheduleGrid({
   const [selectedBlock, setSelectedBlock] = useState<Block | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [confirmRedraw, setConfirmRedraw] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
   const persistence = useBlockPersistence({ date, blocks, onBlocksChange, refresh });
 
   const gridHeight = (endHour - startHour) * HOUR_HEIGHT_PX;
@@ -182,7 +186,10 @@ export function ScheduleGrid({
     };
 
   return (
-    <section className="card flex h-full min-h-0 flex-col overflow-hidden" aria-label="Schedule">
+    <section
+      className="card flex h-full min-h-0 flex-col overflow-hidden print:h-auto print:overflow-visible"
+      aria-label="Schedule"
+    >
       <header className="flex items-center justify-between gap-3 border-b border-zinc-100 px-3 py-2.5 sm:px-4 sm:py-3">
         <div className="min-w-0">
           <h2 className="section-title text-sm">Schedule</h2>
@@ -197,7 +204,7 @@ export function ScheduleGrid({
             )}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 print:hidden">
           <div className="hidden md:block">
             <HourRangeControl
               mode={hours.mode}
@@ -209,6 +216,15 @@ export function ScheduleGrid({
               onEndChange={hours.applyEnd}
             />
           </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setShowTemplates(true)}
+            title="Save this day as a template, or apply one"
+          >
+            <LayoutTemplate className="h-3.5 w-3.5" aria-hidden />
+            <span className="sr-only sm:not-sr-only">Templates</span>
+          </button>
           {canRedraw && (
             <button
               type="button"
@@ -238,7 +254,7 @@ export function ScheduleGrid({
 
       <div
         ref={drag.containerRef}
-        className={`scroll-thin relative min-h-[400px] flex-1 overflow-y-auto touch-pan-y transition-colors ${dropActive ? "bg-indigo-50/60" : ""}`}
+        className={`scroll-thin relative min-h-[400px] flex-1 overflow-y-auto touch-pan-y transition-colors print:min-h-0 print:flex-none print:overflow-visible ${dropActive ? "bg-indigo-50/60" : ""}`}
         data-testid="schedule-grid"
         onPointerMove={drag.handlePointerMove}
         onPointerUp={drag.handlePointerUp}
@@ -261,7 +277,15 @@ export function ScheduleGrid({
         }}
         onDrop={onDrop}
       >
-        <div className="relative cursor-cell" style={{ height: gridHeight + GRID_TOP_PAD_PX * 2 }}>
+        <div
+          className="print-zoom relative cursor-cell"
+          style={
+            {
+              height: gridHeight + GRID_TOP_PAD_PX * 2,
+              "--print-zoom": String(Math.min(1, PRINT_GRID_MAX_PX / (gridHeight + GRID_TOP_PAD_PX * 2))),
+            } as React.CSSProperties
+          }
+        >
           {hourMarks.map((m) => (
             <div key={m} aria-hidden>
               <div className="absolute left-14 right-0 border-t border-zinc-200" style={{ top: toY(m) }} />
@@ -346,6 +370,14 @@ export function ScheduleGrid({
           }}
         />
       )}
+
+      <TemplatesDialog
+        open={showTemplates}
+        onClose={() => setShowTemplates(false)}
+        date={date}
+        blocks={blocks}
+        onApplied={(bundle) => onBlocksChange(bundle.blocks)}
+      />
 
       <Dialog
         open={confirmRedraw}

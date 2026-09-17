@@ -55,7 +55,7 @@ export function CaptureInbox({ date, items, onChange, onSchedule }: CaptureInbox
           </span>
         )}
       </div>
-      <div className="relative">
+      <div className="relative print:hidden">
         <input
           id={QUICK_CAPTURE_ID}
           className="input pr-9"
@@ -89,12 +89,12 @@ export function CaptureInbox({ date, items, onChange, onSchedule }: CaptureInbox
                   e.dataTransfer.effectAllowed = "copy";
                 }}
               >
-                <GripVertical className="h-4 w-4 shrink-0 text-zinc-300 group-hover:text-zinc-400" aria-hidden />
+                <GripVertical className="h-4 w-4 shrink-0 text-zinc-300 group-hover:text-zinc-400 print:hidden" aria-hidden />
                 <span className="min-w-0 flex-1 break-words leading-snug">{i.text}</span>
                 {onSchedule && (
                   <button
                     type="button"
-                    className="btn btn-ghost btn-icon btn-sm h-7 w-7 shrink-0 text-zinc-400"
+                    className="btn btn-ghost btn-icon btn-sm h-7 w-7 shrink-0 text-zinc-400 print:hidden"
                     aria-label={`Schedule "${i.text}" in the next free slot`}
                     title="Schedule in the next free slot"
                     onClick={() => onSchedule(i)}
@@ -104,7 +104,7 @@ export function CaptureInbox({ date, items, onChange, onSchedule }: CaptureInbox
                 )}
                 <button
                   type="button"
-                  className="btn btn-ghost btn-icon btn-sm h-7 w-7 shrink-0 text-zinc-400"
+                  className="btn btn-ghost btn-icon btn-sm h-7 w-7 shrink-0 text-zinc-400 print:hidden"
                   aria-label={`Mark "${i.text}" as triaged`}
                   title="Mark as triaged"
                   onClick={() => triage(i.id)}
@@ -114,7 +114,7 @@ export function CaptureInbox({ date, items, onChange, onSchedule }: CaptureInbox
               </li>
             ))}
           </ul>
-          <p className="mt-2 hidden text-[11px] text-zinc-400 lg:block">
+          <p className="mt-2 hidden text-[11px] text-zinc-400 lg:block print:hidden">
             Drag an item onto the schedule, or use the calendar button, to turn it into a block.
           </p>
         </>

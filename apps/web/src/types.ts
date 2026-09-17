@@ -71,6 +71,36 @@ export interface DayBundle {
   shutdown: { done: boolean; at: string | null };
 }
 
+export interface TemplateBlock {
+  /** Minutes from London midnight. */
+  start_minute: number;
+  end_minute: number;
+  title: string;
+  category: BlockCategory;
+  notes: string;
+}
+
+export interface DayTemplate {
+  id: number;
+  name: string;
+  created_at: string;
+  blocks: TemplateBlock[];
+}
+
+export interface TemplateApplyResult {
+  bundle: DayBundle;
+  created: number;
+  skipped: number;
+}
+
+export interface WeekDay {
+  date: string;
+  blocks: Block[];
+  shutdown_done: boolean;
+  deep_planned_hours: number;
+  deep_done_hours: number;
+}
+
 export interface ShutdownResult {
   ok: boolean;
   warnings: string[];
