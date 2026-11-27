@@ -20,6 +20,10 @@ describe("ShutdownRitual", () => {
     await waitFor(() => {
       expect(screen.getByText(/Warnings/)).toBeInTheDocument();
     });
-    expect(onComplete).toHaveBeenCalledWith(3);
+    expect(onComplete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Confirm shutdown anyway"));
+    await waitFor(() => {
+      expect(onComplete).toHaveBeenCalledWith(3);
+    });
   });
 });

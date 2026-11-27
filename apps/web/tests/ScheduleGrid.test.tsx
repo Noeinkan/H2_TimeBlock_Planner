@@ -87,7 +87,7 @@ describe("ScheduleGrid", () => {
     const { api } = await import("../src/api/client");
     Object.values(api).forEach((fn) => {
       if (typeof (fn as { mockClear?: unknown }).mockClear === "function") {
-        (fn as { mockClear: () => void }).mockClear();
+        (fn as unknown as { mockClear: () => void }).mockClear();
       }
     });
   });
@@ -284,7 +284,33 @@ describe("ScheduleGrid", () => {
     await waitFor(() => {
       expect(api.deleteBlock).toHaveBeenCalledWith(42);
     });
-    expect(onBlocksChange).toHaveBeenCalledWith([]);
+    expect(onBlocksChange).toHaveBeenCalledWith([], "2026-07-01");
+  });
+
+  it("undo recreates a deleted block", async () => {
+    const { api } = await import("../src/api/client");
+    const onBlocksChange = vi.fn();
+    const block = createdBlock({ id: 42, title: "Focus" });
+    render(
+      <ScheduleGrid
+        date="2026-07-01"
+        blocks={[block]}
+        onBlocksChange={onBlocksChange}
+        onToast={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete block" }));
+    await waitFor(() => {
+      expect(api.deleteBlock).toHaveBeenCalledWith(42);
+    });
+    fireEvent.click(screen.getByTestId("undo-delete"));
+    await waitFor(() => {
+      expect(api.createBlock).toHaveBeenCalled();
+    });
+    const body = (api.createBlock as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(body.title).toBe("Focus");
+    expect(body.date).toBe("2026-07-01");
   });
 
   it("resize handles do not trigger the grid's create handler", async () => {
@@ -344,7 +370,48 @@ describe("ScheduleGrid", () => {
     await waitFor(() => {
       expect(api.deleteBlock).toHaveBeenCalledWith(42);
     });
-    expect(onBlocksChange).toHaveBeenCalledWith([]);
+    expect(onBlocksChange).toHaveBeenCalledWith([], "2026-07-01");
+  });
+
+  it("moving a block to another day ignores same-day overlap", async () => {
+    const { api } = await import("../src/api/client");
+    const blocks = [
+      createdBlock({
+        id: 1,
+        title: "Morning",
+        start_utc: "2026-07-01T08:00:00.000Z",
+        end_utc: "2026-07-01T09:00:00.000Z",
+      }),
+      createdBlock({
+        id: 42,
+        title: "Later",
+        start_utc: "2026-07-01T09:00:00.000Z",
+        end_utc: "2026-07-01T10:00:00.000Z",
+      }),
+    ];
+    render(
+      <ScheduleGrid
+        date="2026-07-01"
+        blocks={blocks}
+        onBlocksChange={vi.fn()}
+        onToast={vi.fn()}
+        refresh={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("block-42"));
+    fireEvent.change(screen.getByTestId("edit-date"), {
+      target: { value: "2026-07-02" },
+    });
+    fireEvent.change(screen.getByTestId("edit-start"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByTestId("edit-end"), { target: { value: "10:00" } });
+    fireEvent.click(screen.getByTestId("edit-save"));
+
+    await waitFor(() => {
+      expect(api.updateBlock).toHaveBeenCalled();
+    });
+    const [, body] = (api.updateBlock as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(body.date).toBe("2026-07-02");
   });
 
   it("saves a date move by re-fetching the day bundle", async () => {

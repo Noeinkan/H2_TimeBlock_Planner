@@ -54,57 +54,57 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ current_password, new_password }),
     }),
-  getDay: (date: string) => request<import("./types").DayBundle>(`/api/day/${date}`),
+  getDay: (date: string) => request<import("../types").DayBundle>(`/api/day/${date}`),
   updateDay: (date: string, body: { notes?: string; grateful?: string }) =>
-    request<import("./types").DayBundle>(`/api/day/${date}`, {
+    request<import("../types").DayBundle>(`/api/day/${date}`, {
       method: "PUT",
       body: JSON.stringify(body),
     }),
   createBlock: (body: Record<string, unknown>) =>
-    request<import("./types").Block>("/api/blocks", {
+    request<import("../types").Block>("/api/blocks", {
       method: "POST",
       body: JSON.stringify(body),
     }),
   updateBlock: (id: number, body: Record<string, unknown>) =>
-    request<import("./types").Block>(`/api/blocks/${id}`, {
+    request<import("../types").Block>(`/api/blocks/${id}`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
   deleteBlock: (id: number) => request<void>(`/api/blocks/${id}`, { method: "DELETE" }),
   redraw: (date: string, from_utc: string) =>
-    request<import("./types").DayBundle>("/api/blocks/redraw", {
+    request<import("../types").DayBundle>("/api/blocks/redraw", {
       method: "POST",
       body: JSON.stringify({ date, from_utc }),
     }),
   createPriority: (date: string, text: string, position?: number) =>
-    request<import("./types").TopPriority>(`/api/day/${date}/priorities`, {
+    request<import("../types").TopPriority>(`/api/day/${date}/priorities`, {
       method: "POST",
       body: JSON.stringify({ text, position }),
     }),
   updatePriority: (date: string, id: number, body: Record<string, unknown>) =>
-    request<import("./types").TopPriority>(`/api/day/${date}/priorities/${id}`, {
+    request<import("../types").TopPriority>(`/api/day/${date}/priorities/${id}`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
   deletePriority: (date: string, id: number) =>
     request<void>(`/api/day/${date}/priorities/${id}`, { method: "DELETE" }),
   createInbox: (date: string, text: string) =>
-    request<import("./types").InboxItem>(`/api/day/${date}/inbox`, {
+    request<import("../types").InboxItem>(`/api/day/${date}/inbox`, {
       method: "POST",
       body: JSON.stringify({ text }),
     }),
   triageInbox: (id: number) =>
-    request<import("./types").InboxItem>(`/api/inbox/${id}/triage`, { method: "POST" }),
+    request<import("../types").InboxItem>(`/api/inbox/${id}/triage`, { method: "POST" }),
   promoteInbox: (id: number, body: Record<string, unknown>) =>
-    request<import("./types").Block>(`/api/inbox/${id}/promote`, {
+    request<import("../types").Block>(`/api/inbox/${id}/promote`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  shutdown: (date: string) =>
+  shutdown: (date: string, confirmed = true) =>
     request<{ ok: boolean; warnings: string[]; streak: number }>(`/api/day/${date}/shutdown`, {
       method: "POST",
-      body: JSON.stringify({ confirmed: true }),
+      body: JSON.stringify({ confirmed }),
     }),
   stats: (range = "7d") =>
-    request<import("./types").StatsResponse>(`/api/stats?range=${range}`),
+    request<import("../types").StatsResponse>(`/api/stats?range=${range}`),
 };

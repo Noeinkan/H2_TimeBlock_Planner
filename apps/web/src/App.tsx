@@ -113,14 +113,14 @@ export default function App() {
       <div className="lg:hidden flex border-b border-stone-200">
         <button
           type="button"
-          className={`flex-1 py-2 text-sm ${tab === "schedule" ? "bg-stone-100 font-medium" : ""}`}
+          className={`flex-1 min-h-11 py-2 text-sm ${tab === "schedule" ? "bg-stone-100 font-medium" : ""}`}
           onClick={() => setTab("schedule")}
         >
           Schedule
         </button>
         <button
           type="button"
-          className={`flex-1 py-2 text-sm border-l ${tab === "side" ? "bg-stone-100 font-medium" : ""}`}
+          className={`flex-1 min-h-11 py-2 text-sm border-l ${tab === "side" ? "bg-stone-100 font-medium" : ""}`}
           onClick={() => setTab("side")}
         >
           Side panel
@@ -128,15 +128,20 @@ export default function App() {
       </div>
 
       <main className="flex-1 max-w-7xl mx-auto w-full p-4">
-        {loading && <p className="text-stone-500">Loading day…</p>}
+        {loading && bundle?.date !== date && <p className="text-stone-500">Loading day…</p>}
         {error && <p className="text-red-600">{error}</p>}
-        {bundle && (
-          <div className="grid lg:grid-cols-[1fr_360px] gap-4 h-full">
-            <div className={tab === "side" ? "hidden lg:block" : ""}>
+        {bundle && bundle.date === date && (
+          <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-4 h-full min-w-0">
+            <div className={`min-w-0 ${tab === "side" ? "hidden lg:block" : ""}`}>
               <ScheduleGrid
                 date={date}
                 blocks={bundle.blocks}
-                onBlocksChange={(blocks) => setBundle({ ...bundle, blocks })}
+                onBlocksChange={(blocks, forDate) =>
+                  setBundle((prev) => {
+                    if (!prev || prev.date !== forDate) return prev;
+                    return { ...prev, blocks };
+                  })
+                }
                 onToast={showToast}
                 promoteInboxId={promoteInboxId}
                 onPromoteDone={() => setPromoteInboxId(null)}
@@ -147,8 +152,11 @@ export default function App() {
               <SidePanel
                 date={date}
                 bundle={bundle}
-                onBundleChange={setBundle}
+                onBundleChange={(update) =>
+                  setBundle((prev) => (prev ? update(prev) : prev))
+                }
                 onInboxDragStart={setPromoteInboxId}
+                onInboxDragEnd={() => setPromoteInboxId(null)}
                 onShutdownComplete={() => showToast("Shutdown recorded", "info")}
               />
             </div>

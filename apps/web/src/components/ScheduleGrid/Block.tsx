@@ -12,6 +12,8 @@ interface BlockProps {
   onClick: () => void;
   /** Triggered when the user clicks the inline × button (top-right). */
   onDelete: (e: React.MouseEvent) => void;
+  /** Set by a real move/resize so the click that follows pointerup does not edit. */
+  suppressClickRef: React.MutableRefObject<boolean>;
 }
 
 export function BlockCard({
@@ -23,6 +25,7 @@ export function BlockCard({
   onPointerDownBottom,
   onClick,
   onDelete,
+  suppressClickRef,
 }: BlockProps) {
   const statusClass =
     block.status === "done"
@@ -32,6 +35,10 @@ export function BlockCard({
         : block.status === "partial"
           ? "border-2 border-dashed border-white"
           : "";
+
+  // 15-minute blocks are ~16px tall. Edge handles would cover the whole card
+  // and make them impossible to move, so only offer resize when there is room.
+  const showHandles = height >= 32;
 
   return (
     <div
@@ -48,11 +55,11 @@ export function BlockCard({
         e.stopPropagation();
       }}
       onClick={(e) => {
-        // Open edit on click anywhere on the block (including resize
-        // handles' adjacent area, since pressing those starts a drag that
-        // suppresses click in the browser). Inline × button stops
-        // propagation so it doesn't trigger edit while deleting.
         e.stopPropagation();
+        if (suppressClickRef.current) {
+          suppressClickRef.current = false;
+          return;
+        }
         onClick();
       }}
     >
@@ -60,9 +67,10 @@ export function BlockCard({
         type="button"
         aria-label="Delete block"
         title="Delete block"
-        // The × is hidden until hover so it doesn't crowd short blocks; it
-        // sits absolutely in the top-right corner so it never overlaps text.
-        className="absolute top-0.5 right-0.5 w-5 h-5 leading-none rounded-full bg-black/30 hover:bg-black/60 text-white text-sm flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100"
+        // Visible on touch (no hover). On a pointer that can hover, stay out
+        // of the way until hover or keyboard focus. z-20 keeps it above the
+        // resize handles, which are painted later in the tree.
+        className="absolute top-0.5 right-0.5 z-20 w-8 h-8 leading-none rounded-full bg-black/30 hover:bg-black/60 text-white text-base flex items-center justify-center opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
@@ -71,23 +79,27 @@ export function BlockCard({
       >
         ×
       </button>
-      <div
-        className="absolute inset-x-0 top-0 h-2 cursor-ns-resize"
-        onPointerDown={onPointerDownTop}
-      />
+      {showHandles && (
+        <div
+          className="absolute inset-x-0 top-0 h-3 z-10 cursor-ns-resize"
+          onPointerDown={onPointerDownTop}
+        />
+      )}
       <div
         className="h-full cursor-grab active:cursor-grabbing"
         onPointerDown={onPointerDownBody}
       >
-        <div className="font-medium truncate pr-5">{block.title || "Untitled"}</div>
+        <div className="font-medium truncate pr-8">{block.title || "Untitled"}</div>
         <div className="opacity-80">
           {formatTimeLondon(block.start_utc)} – {formatTimeLondon(block.end_utc)}
         </div>
       </div>
-      <div
-        className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"
-        onPointerDown={onPointerDownBottom}
-      />
+      {showHandles && (
+        <div
+          className="absolute inset-x-0 bottom-0 h-3 z-10 cursor-ns-resize"
+          onPointerDown={onPointerDownBottom}
+        />
+      )}
     </div>
   );
 }
@@ -104,7 +116,7 @@ export function GhostBlock({
   return (
     <div
       className={`absolute left-14 right-2 rounded-md border-2 border-dashed border-stone-400 opacity-60 ${CATEGORY_COLORS[category]}`}
-      style={{ top, height }}
+      style={{ top, height: Math.max(height, 0) }}
       data-testid="ghost-block"
     />
   );

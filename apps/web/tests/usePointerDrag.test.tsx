@@ -330,4 +330,138 @@ describe("usePointerDrag", () => {
     expect(onCreate).not.toHaveBeenCalled();
     expect(onTooShort).not.toHaveBeenCalled();
   });
+
+  it("move mode: a second pointermove does not drift past the total delta", () => {
+    const { result, onMove, down } = setup();
+
+    act(() => {
+      result.current.handlePointerDown(down(240), "move", 7, 540, 570);
+    });
+    act(() => {
+      result.current.handlePointerMove({
+        pointerId: 1,
+        clientY: 250,
+      } as unknown as React.PointerEvent);
+    });
+    act(() => {
+      result.current.handlePointerMove({
+        pointerId: 1,
+        clientY: 260,
+      } as unknown as React.PointerEvent);
+    });
+    act(() => {
+      result.current.handlePointerUp({
+        pointerId: 1,
+      } as unknown as React.PointerEvent);
+    });
+
+    expect(onMove).toHaveBeenCalledTimes(1);
+    const [, newStart, newEnd] = onMove.mock.calls[0];
+    // Total delta is 20 minutes from 540, which snaps to 555. Applying the
+    // delta to the already-snapped start would land on 570.
+    expect(newStart).toBe(555);
+    expect(newEnd).toBe(585);
+  });
+
+  it("move mode: a tap does not persist or suppress the following click", () => {
+    const { result, onMove, down } = setup();
+
+    act(() => {
+      result.current.handlePointerDown(down(240), "move", 7, 540, 570);
+    });
+    act(() => {
+      result.current.handlePointerUp({
+        pointerId: 1,
+      } as unknown as React.PointerEvent);
+    });
+
+    expect(onMove).not.toHaveBeenCalled();
+    expect(result.current.suppressClickRef.current).toBe(false);
+  });
+
+  it("move mode: a real drag suppresses the click that follows pointerup", () => {
+    const { result, down } = setup();
+
+    act(() => {
+      result.current.handlePointerDown(down(240), "move", 7, 540, 570);
+    });
+    act(() => {
+      result.current.handlePointerMove({
+        pointerId: 1,
+        clientY: 270,
+      } as unknown as React.PointerEvent);
+    });
+    act(() => {
+      result.current.handlePointerUp({
+        pointerId: 1,
+      } as unknown as React.PointerEvent);
+    });
+
+    expect(result.current.suppressClickRef.current).toBe(true);
+  });
+
+  it("touch create: a scroll does not create a block, a tap does", () => {
+    const { result, onCreate, onClickAt, down } = setup();
+    const touchDown = (clientY: number) => {
+      const ev = down(clientY);
+      Object.defineProperty(ev, "pointerType", { value: "touch" });
+      return ev;
+    };
+
+    act(() => {
+      result.current.handlePointerDown(touchDown(100), "create");
+    });
+    act(() => {
+      result.current.handlePointerMove({
+        pointerId: 1,
+        clientY: 160,
+      } as unknown as React.PointerEvent);
+    });
+    act(() => {
+      result.current.handlePointerUp({
+        pointerId: 1,
+        pointerType: "touch",
+      } as unknown as React.PointerEvent);
+    });
+
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(onClickAt).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.handlePointerDown(touchDown(100), "create");
+    });
+    act(() => {
+      result.current.handlePointerUp({
+        pointerId: 1,
+        pointerType: "touch",
+      } as unknown as React.PointerEvent);
+    });
+
+    expect(onClickAt).toHaveBeenCalledTimes(1);
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it("move mode: clamps a block so it cannot leave the day", () => {
+    const { result, onMove, down } = setup();
+
+    act(() => {
+      result.current.handlePointerDown(down(200), "move", 7, 15, 45);
+    });
+    act(() => {
+      result.current.handlePointerMove({
+        pointerId: 1,
+        clientY: 100,
+      } as unknown as React.PointerEvent);
+    });
+    act(() => {
+      result.current.handlePointerUp({
+        pointerId: 1,
+      } as unknown as React.PointerEvent);
+    });
+
+    expect(onMove).toHaveBeenCalledTimes(1);
+    const [, newStart, newEnd] = onMove.mock.calls[0];
+    expect(newStart).toBe(0);
+    expect(newEnd).toBe(30);
+  });
 });

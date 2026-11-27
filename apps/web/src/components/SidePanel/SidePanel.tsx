@@ -7,8 +7,10 @@ import { ShutdownRitual } from "./ShutdownRitual";
 interface SidePanelProps {
   date: string;
   bundle: DayBundle;
-  onBundleChange: (bundle: DayBundle) => void;
+  /** Apply against the latest bundle so an in-flight edit cannot drop notes. */
+  onBundleChange: (update: (bundle: DayBundle) => DayBundle) => void;
   onInboxDragStart: (id: number) => void;
+  onInboxDragEnd?: () => void;
   onShutdownComplete: (streak: number) => void;
 }
 
@@ -17,10 +19,11 @@ export function SidePanel({
   bundle,
   onBundleChange,
   onInboxDragStart,
+  onInboxDragEnd,
   onShutdownComplete,
 }: SidePanelProps) {
   const patch = (partial: Partial<DayBundle>) =>
-    onBundleChange({ ...bundle, ...partial });
+    onBundleChange((current) => ({ ...current, ...partial }));
 
   return (
     <aside className="flex flex-col gap-4 p-4 bg-stone-50 border border-stone-200 rounded-lg overflow-y-auto max-h-[calc(100vh-8rem)]">
@@ -34,6 +37,7 @@ export function SidePanel({
         items={bundle.inbox}
         onChange={(inbox) => patch({ inbox })}
         onDragStart={onInboxDragStart}
+        onDragEnd={onInboxDragEnd}
       />
       <NotesField
         date={date}
@@ -50,7 +54,13 @@ export function SidePanel({
       <ShutdownRitual
         date={date}
         done={bundle.shutdown.done}
-        onComplete={onShutdownComplete}
+        onComplete={(streak) => {
+          onBundleChange((current) => ({
+            ...current,
+            shutdown: { done: true, at: new Date().toISOString() },
+          }));
+          onShutdownComplete(streak);
+        }}
       />
     </aside>
   );

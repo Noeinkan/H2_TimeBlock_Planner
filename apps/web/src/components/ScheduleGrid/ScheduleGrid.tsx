@@ -1,10 +1,7 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Block, BlockCategory } from "../../types";
 import { CATEGORY_COLORS } from "../../types";
-import {
-  minutesFromMidnightLondon,
-  utcFromLondonMinutes,
-} from "../../lib/tz";
+import { londonDateStr, minutesOnDay, utcFromLondonMinutes } from "../../lib/tz";
 import { api, ApiError } from "../../api/client";
 import { BlockCard, GhostBlock } from "./Block";
 import { blocksOverlap } from "./overlap";
@@ -20,7 +17,8 @@ const CLICK_BLOCK_MINUTES = 60;
 interface ScheduleGridProps {
   date: string;
   blocks: Block[];
-  onBlocksChange: (blocks: Block[]) => void;
+  /** `forDate` is the day this mutation belongs to. The parent must ignore it when the visible day has changed. */
+  onBlocksChange: (blocks: Block[], forDate: string) => void;
   onToast: (msg: string, type?: "error" | "info") => void;
   promoteInboxId?: number | null;
   onPromoteDone?: () => void;
@@ -57,6 +55,7 @@ export function ScheduleGrid({
   const [editError, setEditError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [hourError, setHourError] = useState<string | null>(null);
+  const [undo, setUndo] = useState<Block | null>(null);
 
   // Snapshot of `blocks` taken at the start of each persistBlock call so that
   // concurrent mutations append to a consistent base list. Without this the
@@ -66,10 +65,11 @@ export function ScheduleGrid({
   const blocksRef = useRef<Block[]>(blocks);
   blocksRef.current = blocks;
 
-  // Monotonically-increasing request id; only the latest persistBlock call is
-  // allowed to mutate `blocks` so stale responses can't overwrite fresher state.
-  const reqIdRef = useRef(0);
-  const inflightRef = useRef<AbortController | null>(null);
+  // Per-block generation so a slow move cannot overwrite a newer one. Creates
+  // are not dropped: the server already stored them, and ignoring the response
+  // hid the block until the next reload.
+  const updateGen = useRef(new Map<number, number>());
+  const genCounter = useRef(0);
 
   const totalMinutes = (endHour - startHour) * 60;
   const rowCount = totalMinutes / 15;
@@ -117,56 +117,53 @@ export function ScheduleGrid({
     category: BlockCategory = "shallow"
   ) => {
     const snapshot = blocksRef.current;
-    const conflict = blocksOverlap(snapshot, startMin, endMin, existing?.id);
+    const conflict = blocksOverlap(snapshot, startMin, endMin, existing?.id, date);
     if (conflict) {
       onToast(`Overlaps with "${conflict.title || "Untitled"}"`, "error");
       return null;
     }
     const start_utc = utcFromLondonMinutes(date, startMin);
     const end_utc = utcFromLondonMinutes(date, endMin);
-
-    inflightRef.current?.abort();
-    const controller = new AbortController();
-    inflightRef.current = controller;
-    const myReqId = ++reqIdRef.current;
+    const requestDate = date;
+    const inboxId = promoteInboxId;
 
     try {
-      if (promoteInboxId) {
-        const block = await api.promoteInbox(promoteInboxId, {
+      if (inboxId) {
+        const block = await api.promoteInbox(inboxId, {
           start_utc,
           end_utc,
           title,
           category,
         });
-        if (myReqId !== reqIdRef.current) return null;
         if (!blocksRef.current.some((b) => b.id === block.id)) {
-          onBlocksChange([...blocksRef.current, block]);
+          onBlocksChange([...blocksRef.current, block], requestDate);
         }
         onPromoteDone?.();
         return block;
       }
       if (existing) {
+        const gen = ++genCounter.current;
+        updateGen.current.set(existing.id, gen);
         const updated = await api.updateBlock(existing.id, { start_utc, end_utc });
-        if (myReqId !== reqIdRef.current) return null;
+        if (updateGen.current.get(existing.id) !== gen) return null;
         onBlocksChange(
-          blocksRef.current.map((b) => (b.id === updated.id ? updated : b))
+          blocksRef.current.map((b) => (b.id === updated.id ? updated : b)),
+          requestDate
         );
         return updated;
       }
       const created = await api.createBlock({
-        date,
+        date: requestDate,
         start_utc,
         end_utc,
         title,
         category,
       });
-      if (myReqId !== reqIdRef.current) return null;
       if (!blocksRef.current.some((b) => b.id === created.id)) {
-        onBlocksChange([...blocksRef.current, created]);
+        onBlocksChange([...blocksRef.current, created], requestDate);
       }
       return created;
     } catch (e) {
-      if (myReqId !== reqIdRef.current) return null;
       if (e instanceof ApiError && e.status === 409) {
         onToast(e.message || "That slot is already booked", "error");
         if (refresh) {
@@ -179,8 +176,15 @@ export function ScheduleGrid({
     }
   };
 
-  const { drag, containerRef, handlePointerDown, handlePointerMove, handlePointerUp } =
-    usePointerDrag({
+  const {
+    drag,
+    containerRef,
+    suppressClickRef,
+    handlePointerDown,
+    handlePointerMove,
+    handlePointerUp,
+    handlePointerCancel,
+  } = usePointerDrag({
       pxPerMin,
       yToMinutes,
       onCreate: (s, e) => persistBlock(s, e),
@@ -192,8 +196,12 @@ export function ScheduleGrid({
         // Click in an empty area: create a default-length block anchored at the
         // clicked slot and immediately open the edit modal so the user can
         // set the title, notes and other details — Outlook/Google behavior.
-        const startMin = anchorMin;
-        const endMin = anchorMin + CLICK_BLOCK_MINUTES;
+        let startMin = anchorMin;
+        let endMin = anchorMin + CLICK_BLOCK_MINUTES;
+        if (endMin > 24 * 60) {
+          endMin = 24 * 60;
+          startMin = endMin - CLICK_BLOCK_MINUTES;
+        }
         persistBlock(startMin, endMin).then((created) => {
           if (created) openEdit(created);
         });
@@ -214,8 +222,8 @@ export function ScheduleGrid({
     setEditCategory(block.category);
     setEditStatus(block.status);
     setEditDate(blockDateForEdit(block));
-    setEditStart(minutesToTimeInput(minutesFromMidnightLondon(block.start_utc)));
-    setEditEnd(minutesToTimeInput(minutesFromMidnightLondon(block.end_utc)));
+    setEditStart(minutesToTimeInput(minutesOnDay(block.start_utc, date)));
+    setEditEnd(minutesToTimeInput(minutesOnDay(block.end_utc, date)));
     setEditError(null);
     setConfirmDelete(false);
   };
@@ -226,28 +234,82 @@ export function ScheduleGrid({
     setEditError(null);
   };
 
-  const handleDeleteSelected = async () => {
-    if (!selected) return;
-    const id = selected.id;
+  const deleteBlock = async (block: Block) => {
     try {
-      await api.deleteBlock(id);
-      onBlocksChange(blocksRef.current.filter((b) => b.id !== id));
-      closeEdit();
-      onToast("Block deleted", "info");
+      await api.deleteBlock(block.id);
+      onBlocksChange(
+        blocksRef.current.filter((b) => b.id !== block.id),
+        date
+      );
+      setUndo(block);
+      if (selected?.id === block.id) closeEdit();
+      onToast("Block deleted — use Undo to restore", "info");
     } catch (e) {
       if (e instanceof ApiError) onToast(e.message, "error");
     }
   };
 
-  const handleDeleteFromBlock = async (block: Block) => {
+  const undoDelete = useCallback(async () => {
+    const block = undo;
+    if (!block) return;
+    setUndo(null);
     try {
-      await api.deleteBlock(block.id);
-      onBlocksChange(blocksRef.current.filter((b) => b.id !== block.id));
-      onToast("Block deleted", "info");
+      const created = await api.createBlock({
+        date,
+        start_utc: block.start_utc,
+        end_utc: block.end_utc,
+        title: block.title,
+        category: block.category,
+        notes: block.notes,
+      });
+      let restored = created;
+      if (block.status !== "planned") {
+        try {
+          restored = await api.updateBlock(created.id, { status: block.status });
+        } catch (e) {
+          if (!blocksRef.current.some((b) => b.id === created.id)) {
+            onBlocksChange([...blocksRef.current, created], date);
+          }
+          if (e instanceof ApiError) onToast(e.message, "error");
+          else onToast("Block restored, but its status could not be set", "error");
+          return;
+        }
+      }
+      if (!blocksRef.current.some((b) => b.id === restored.id)) {
+        onBlocksChange([...blocksRef.current, restored], date);
+      }
+      onToast("Block restored", "info");
     } catch (e) {
+      setUndo(block);
       if (e instanceof ApiError) onToast(e.message, "error");
+      else onToast("Could not restore block", "error");
     }
-  };
+  }, [undo, date, onBlocksChange, onToast]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (e.key === "Escape" && selected) {
+        e.preventDefault();
+        if (confirmDelete) setConfirmDelete(false);
+        else closeEdit();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        if (typing || !undo) return;
+        e.preventDefault();
+        void undoDelete();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected, confirmDelete, undo, undoDelete]);
 
   const saveEdit = async () => {
     if (!selected) return;
@@ -275,16 +337,21 @@ export function ScheduleGrid({
     const start_utc = utcFromLondonMinutes(editDate, startMin);
     const end_utc = utcFromLondonMinutes(editDate, endMin);
 
-    // Local overlap check (server re-checks too).
-    const conflict = blocksOverlap(
-      blocksRef.current,
-      startMin,
-      endMin,
-      selected.id
-    );
-    if (conflict) {
-      setEditError(`Overlaps with "${conflict.title || "Untitled"}"`);
-      return;
+    const dateChanged = editDate !== blockDateForEdit(selected);
+    // Blocks in state are the day on screen. Comparing them to a different
+    // day's clock times rejects moves the server would allow.
+    if (!dateChanged) {
+      const conflict = blocksOverlap(
+        blocksRef.current,
+        startMin,
+        endMin,
+        selected.id,
+        date
+      );
+      if (conflict) {
+        setEditError(`Overlaps with "${conflict.title || "Untitled"}"`);
+        return;
+      }
     }
 
     const body: Record<string, unknown> = {
@@ -295,7 +362,6 @@ export function ScheduleGrid({
       start_utc,
       end_utc,
     };
-    const dateChanged = editDate !== blockDateForEdit(selected);
     if (dateChanged) {
       body.date = editDate;
     }
@@ -309,7 +375,8 @@ export function ScheduleGrid({
         await refresh();
       } else {
         onBlocksChange(
-          blocksRef.current.map((b) => (b.id === updated.id ? updated : b))
+          blocksRef.current.map((b) => (b.id === updated.id ? updated : b)),
+          date
         );
       }
       closeEdit();
@@ -327,7 +394,7 @@ export function ScheduleGrid({
   const redraw = async () => {
     try {
       const bundle = await api.redraw(date, new Date().toISOString());
-      onBlocksChange(bundle.blocks);
+      onBlocksChange(bundle.blocks, date);
       onToast("Plan redrawn from now", "info");
     } catch (e) {
       if (e instanceof ApiError) onToast(e.message, "error");
@@ -401,13 +468,45 @@ export function ScheduleGrid({
         </p>
       )}
 
+      {undo && (
+        <div className="mb-2 flex items-center justify-between gap-2 rounded border border-stone-300 bg-stone-50 px-2 py-1 text-sm">
+          <span className="truncate">Deleted “{undo.title || "Untitled"}”</span>
+          <button
+            type="button"
+            className="shrink-0 min-h-11 px-3 border rounded bg-white hover:bg-stone-100"
+            onClick={() => void undoDelete()}
+            data-testid="undo-delete"
+          >
+            Undo
+          </button>
+        </div>
+      )}
+
       <div
         ref={containerRef}
-        className="relative flex-1 overflow-y-auto border border-stone-300 bg-white rounded-lg touch-none"
+        className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain border border-stone-300 bg-white rounded-lg touch-pan-y"
         style={{ minHeight: 400 }}
         data-testid="schedule-grid"
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onDragOver={(e) => {
+          if (promoteInboxId) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (!promoteInboxId || !containerRef.current) return;
+          e.preventDefault();
+          const rect = containerRef.current.getBoundingClientRect();
+          const y = e.clientY - rect.top + containerRef.current.scrollTop;
+          let startMin = yToMinutes(y);
+          if (startMin < 0) startMin = 0;
+          let endMin = startMin + CLICK_BLOCK_MINUTES;
+          if (endMin > 24 * 60) {
+            endMin = 24 * 60;
+            startMin = endMin - CLICK_BLOCK_MINUTES;
+          }
+          void persistBlock(startMin, endMin);
+        }}
         onPointerDown={(e) => {
           // Skip create when the press is on an existing block — the block
           // uses `data-block` so this selector matches all block hits
@@ -432,8 +531,8 @@ export function ScheduleGrid({
           ))}
 
           {blocks.map((block) => {
-            const startMin = minutesFromMidnightLondon(block.start_utc);
-            const endMin = minutesFromMidnightLondon(block.end_utc);
+            const startMin = minutesOnDay(block.start_utc, date);
+            const endMin = minutesOnDay(block.end_utc, date);
             const top = minutesToY(startMin, startHour, pxPerMin);
             const height = (endMin - startMin) * pxPerMin;
             return (
@@ -443,7 +542,8 @@ export function ScheduleGrid({
                 top={top}
                 height={height}
                 onClick={() => openEdit(block)}
-                onDelete={() => handleDeleteFromBlock(block)}
+                onDelete={() => void deleteBlock(block)}
+                suppressClickRef={suppressClickRef}
                 onPointerDownBody={(e) => {
                   e.stopPropagation();
                   handlePointerDown(e, "move", block.id, startMin, endMin);
@@ -460,7 +560,7 @@ export function ScheduleGrid({
             );
           })}
 
-          {drag && (
+          {drag?.preview && (
             <GhostBlock
               top={minutesToY(drag.startMinutes, startHour, pxPerMin)}
               height={(drag.endMinutes - drag.startMinutes) * pxPerMin}
@@ -612,7 +712,7 @@ export function ScheduleGrid({
               )}
             </div>
 
-            <div className="mt-6 flex items-center justify-between">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
               {confirmDelete ? (
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-stone-700">Delete this block?</span>
@@ -626,7 +726,9 @@ export function ScheduleGrid({
                   <button
                     type="button"
                     className="px-2 py-1 text-sm bg-red-600 text-white rounded hover:bg-red-700"
-                    onClick={handleDeleteSelected}
+                    onClick={() => {
+                      if (selected) void deleteBlock(selected);
+                    }}
                     data-testid="edit-delete-confirm"
                   >
                     Yes, delete
@@ -685,11 +787,5 @@ function timeInputToMinutes(value: string): number | null {
 }
 
 function blockDateForEdit(block: Block): string {
-  // The block date is implied by its start_utc in London time. We do not have
-  // a direct date field, so we round-trip via the same formatter used in the
-  // rest of the app. UTC midnight rolls forward in London — using
-  // londonDateStr keeps the user in their local day.
-  return new Date(block.start_utc).toLocaleDateString("en-CA", {
-    timeZone: "Europe/London",
-  });
+  return londonDateStr(new Date(block.start_utc));
 }

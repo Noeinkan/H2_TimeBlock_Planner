@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { TopPriority } from "../types";
+import type { TopPriority } from "../../types";
 import { api } from "../../api/client";
 
 interface TopPrioritiesProps {

@@ -14,12 +14,16 @@ export function ShutdownRitual({ date, done, onComplete }: ShutdownRitualProps) 
   const runShutdown = async () => {
     setLoading(true);
     try {
-      const res = await api.shutdown(date);
-      if (res.warnings.length > 0 && !warnings) {
-        setWarnings(res.warnings);
-        onComplete(res.streak);
+      if (!warnings) {
+        const preview = await api.shutdown(date, false);
+        if (preview.warnings.length > 0) {
+          setWarnings(preview.warnings);
+          return;
+        }
+        onComplete(preview.streak);
         return;
       }
+      const res = await api.shutdown(date, true);
       setWarnings(null);
       onComplete(res.streak);
     } finally {

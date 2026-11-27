@@ -7,9 +7,10 @@ interface CaptureInboxProps {
   items: InboxItem[];
   onChange: (items: InboxItem[]) => void;
   onDragStart: (id: number) => void;
+  onDragEnd?: () => void;
 }
 
-export function CaptureInbox({ date, items, onChange, onDragStart }: CaptureInboxProps) {
+export function CaptureInbox({ date, items, onChange, onDragStart, onDragEnd }: CaptureInboxProps) {
   const [text, setText] = useState("");
 
   const add = async () => {
@@ -43,6 +44,7 @@ export function CaptureInbox({ date, items, onChange, onDragStart }: CaptureInbo
               className="flex items-center gap-2 text-sm border rounded px-2 py-1 bg-stone-50 cursor-grab"
               draggable
               onDragStart={() => onDragStart(i.id)}
+              onDragEnd={() => onDragEnd?.()}
             >
               <span className="flex-1">{i.text}</span>
               <button
