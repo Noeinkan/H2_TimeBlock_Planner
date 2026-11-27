@@ -83,8 +83,15 @@ def set_session_cookie(response: Response, session_id: str, settings: Settings) 
     )
 
 
-def clear_session_cookie(response: Response) -> None:
-    response.delete_cookie(SESSION_COOKIE, path="/")
+def clear_session_cookie(response: Response, settings: Settings | None = None) -> None:
+    secure = settings.cookie_secure if settings else get_settings().cookie_secure
+    response.delete_cookie(
+        SESSION_COOKIE,
+        path="/",
+        secure=secure,
+        httponly=True,
+        samesite="lax",
+    )
 
 
 def get_user_from_session(

@@ -195,6 +195,14 @@ def shutdown_day(
     _validate_date(date)
     day = get_or_create_day(session, user.id, date)
     warnings = check_shutdown_warnings(session, day)
+    # Preview pass: surface warnings before the day is marked done so the
+    # client can ask the user to confirm. A clean day commits on this pass.
+    if not body.confirmed and warnings:
+        return ShutdownResponse(
+            ok=False,
+            warnings=warnings,
+            streak=compute_shutdown_streak(session, user.id, date),
+        )
     day.shutdown_done = True
     day.shutdown_at = utc_now()
     streak = compute_shutdown_streak(session, user.id, date)
