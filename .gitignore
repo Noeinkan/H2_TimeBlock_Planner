@@ -23,3 +23,6 @@ deploy/login.json
 # TimeBlock. deploy.sh runs `git add -A`; without this it would be committed
 # here and pushed to a public repo. Do not remove.
 /finance_newsletter_analyser/
+
+# Screenshot runs (screenshot-kit)
+.shots/

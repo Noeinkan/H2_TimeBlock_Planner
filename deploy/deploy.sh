@@ -31,18 +31,18 @@ fi
 bash deploy/backups/backup.sh pre-deploy || true
 
 docker compose -f "deploy/$COMPOSE_FILE" build --pull
+
+# No chown of the tb_data volume is needed: Docker initialises a fresh named
+# volume's ownership from the image's configured USER, so /data comes up owned
+# by appuser (1000) already. Verified on a volume 13 days old. If you ever see
+# the API unable to write its database, do NOT add a host-side chown -- this
+# deploys under rootless Docker, where the host path is subuid-mapped and 1000
+# means nothing. Chown through a container instead.
+
 # --force-recreate so a previous failed bring-up doesn't leave containers
 # with stale/empty port bindings (seen when the prior run aborted on a port
 # conflict before bindings were committed).
 docker compose -f "deploy/$COMPOSE_FILE" up -d --force-recreate --remove-orphans
-
-# Ensure named volumes are owned by the in-container app user (UID 1000).
-# Docker creates volume mountpoints as root on the host, which prevents
-# the API (running as appuser) from writing its SQLite database.
-VOLUME_MP=$(docker compose -f "deploy/$COMPOSE_FILE" volume inspect deploy_tb_data --format '{{ .Mountpoint }}' 2>/dev/null || true)
-if [[ -n "$VOLUME_MP" && -d "$VOLUME_MP" ]]; then
-  chown -R 1000:1000 "$VOLUME_MP"
-fi
 
 for i in $(seq 1 30); do
   if docker compose -f "deploy/$COMPOSE_FILE" exec -T api curl -fsS http://localhost:8000/api/healthz >/dev/null 2>&1 \
