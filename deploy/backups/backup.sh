@@ -5,6 +5,8 @@ BACKUP_DIR="${BACKUP_DIR:-/var/backups/tb}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 DB_PATH="${DB_PATH:-/data/db.sqlite}"
 PREFIX="${1:-}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.behind-proxy.yml}"
 
 mkdir -p "$BACKUP_DIR"
 STAMP=$(date +%Y-%m-%d)
@@ -30,7 +32,7 @@ finally:
     src_con.close()
 PY
 
-if CONTAINER=$(docker ps --format '{{.Names}}' | grep -E '^(.*[-_])?api(-1)?$' | head -1) && [[ -n "$CONTAINER" ]]; then
+if CONTAINER=$(docker compose -f "$SCRIPT_DIR/../$COMPOSE_FILE" ps -q api) && [[ -n "$CONTAINER" ]]; then
   docker cp "$TMP_HOST" "$CONTAINER:/tmp/tb_backup.py"
   docker exec -u root "$CONTAINER" chmod 644 /tmp/tb_backup.py
   docker exec "$CONTAINER" python3 /tmp/tb_backup.py "$DB_PATH" "$TMP_IN_CONTAINER"

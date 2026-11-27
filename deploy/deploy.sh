@@ -5,6 +5,7 @@ REPO_DIR="${REPO_DIR:-/opt/tb}"
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.behind-proxy.yml}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/tb}"
 LOG_FILE="${LOG_FILE:-/var/log/tb-deploy.log}"
+EXPECTED_REVISION="${1:-}"
 
 if [[ -f /etc/tb/deploy.env ]]; then
   # shellcheck disable=SC1091
@@ -18,17 +19,36 @@ if [[ -f "$REPO_DIR/.env" ]]; then
   set +a
 fi
 
+touch "$LOG_FILE"
 exec > >(tee -a "$LOG_FILE") 2>&1
 echo "=== Deploy started $(date -Iseconds) ==="
 
 cd "$REPO_DIR"
 
-if [[ -d .git ]]; then
-  git fetch origin
-  git reset --hard origin/main
+exec 9>"$(git rev-parse --git-path tb-deploy.lock)"
+flock -n 9 || { echo 'Another deploy is running.' >&2; exit 1; }
+case "$(git remote get-url origin)" in
+  https://github.com/*|git@github.com:*|ssh://git@github.com/*) ;;
+  *) echo 'The production origin must point to GitHub.' >&2; exit 1 ;;
+esac
+git fetch origin refs/heads/main
+revision=$(git rev-parse FETCH_HEAD)
+if [[ -n "$EXPECTED_REVISION" && "$revision" != "$EXPECTED_REVISION" ]]; then
+  echo "GitHub main moved to $revision. Run the deploy again." >&2
+  exit 1
 fi
+if [[ "$(git branch --show-current)" != main ]] ||
+   [[ -n "$(git status --porcelain --untracked-files=no)" ]] ||
+   ! git merge-base --is-ancestor HEAD "$revision"; then
+  echo 'The production checkout must be a clean main that can fast-forward to GitHub.' >&2
+  exit 1
+fi
+git merge --ff-only "$revision"
 
-bash deploy/backups/backup.sh pre-deploy || true
+api_container=$(docker compose -f "deploy/$COMPOSE_FILE" ps -q api)
+if [[ -n "$api_container" ]]; then
+  BACKUP_DIR="$BACKUP_DIR" COMPOSE_FILE="$COMPOSE_FILE" bash deploy/backups/backup.sh pre-deploy
+fi
 
 docker compose -f "deploy/$COMPOSE_FILE" build --pull
 
@@ -46,13 +66,15 @@ docker compose -f "deploy/$COMPOSE_FILE" up -d --force-recreate --remove-orphans
 
 for i in $(seq 1 30); do
   if docker compose -f "deploy/$COMPOSE_FILE" exec -T api curl -fsS http://localhost:8000/api/healthz >/dev/null 2>&1 \
-    && wget -qO- http://127.0.0.1:8090/healthz >/dev/null 2>&1; then
+    && wget -qO- --timeout=5 --tries=1 http://127.0.0.1:8090/healthz >/dev/null 2>&1; then
     echo "Healthchecks passed"
-    break
+    docker compose -f "deploy/$COMPOSE_FILE" ps
+    echo "=== Deployed $revision at $(date -Iseconds) ==="
+    exit 0
   fi
   sleep 2
 done
 
-docker image prune -f
 docker compose -f "deploy/$COMPOSE_FILE" ps
-echo "=== Deploy finished $(date -Iseconds) ==="
+echo 'Deploy failed health checks.' >&2
+exit 1

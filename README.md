@@ -44,36 +44,29 @@ npm run lint
 
 The web container in `docker-compose.behind-proxy.yml` publishes host port `8090` → container `:8080` on `0.0.0.0`, so the dashboard is reachable directly via the VPS IP. Port 8080 on the host was already in use by another tool. This is HTTP without TLS — fine for a single-user personal app on a private IP/quick smoke test. Add a reverse proxy (Caddy/Nginx) + domain before sharing the URL with anyone or using it on untrusted networks.
 
-The VPS host is deliberately **not** stored in this repo. Set it in your shell before
-using any deploy script (`deploy.sh`, `deploy/set-prod-admin.ps1`, `deploy/rotate-prod-admin.ps1`):
+From the repository on local `main`, run:
 
 ```bash
-export VPS_HOST=root@your.vps.ip     # bash
-$env:VPS_HOST = 'root@your.vps.ip'   # PowerShell
+bash deploy.sh
 ```
 
-**Local:**
+Commit and push to GitHub before deploying. The local script checks that your clean
+`main` matches GitHub. The VPS fetches that commit from GitHub, backs up the database,
+rebuilds TimeBlock and checks the API and web endpoints.
 
-```bash
-git add -A && git commit -m "feat: …" && git push origin main
-```
-
-**On VPS (`<vps-host>`):**
-
-```bash
-ssh root@<vps-host>   # or your deploy user
-cd /opt/tb
-bash deploy/deploy.sh
-```
+Set the SSH destination once with `git config tb.deployHost user@your.vps.ip`, or
+pass `VPS_HOST` in the environment. `VPS_DIR` defaults to `/opt/tb`.
+Run `bash deploy.sh --dry-run` to check both machines' access to the GitHub revision
+before deploying. On Windows, use Git Bash or Git for Windows from PowerShell.
 
 ### One-time VPS setup
 
-1. Install Docker and clone the repo to `/opt/tb`
+1. Install Docker, grant the VPS read access to GitHub, and clone the GitHub repo
+   to `/opt/tb` with `main` checked out.
 2. `cp .env.example .env` and set `ADMIN_USERNAME`, `ADMIN_PASSWORD` (≥16 chars)
 3. Configure `/etc/tb/deploy.env`:
 
    ```bash
-   GIT_REMOTE=git@github.com:youruser/h2-timeblock-planner.git
    COMPOSE_FILE=docker-compose.behind-proxy.yml
    BACKUP_DIR=/var/backups/tb
    ```
