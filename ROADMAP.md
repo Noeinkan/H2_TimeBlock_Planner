@@ -67,3 +67,12 @@ Install the planner on a phone or desktop and keep planning when the network dro
 - Open the schedule and edit blocks offline. Sync to the server when you are back online.
 - Offline use does not call Linear or Google Calendar until the connection returns.
 - This is still the web app, not a native store app.
+
+## 8. Flexible weekly shutdown goal
+
+Build a regular shutdown habit with a goal that leaves room for days off.
+
+- Start with a goal of three days per week and let users adjust it.
+- Count each day once when the shutdown ritual is confirmed. Any day in the week can count toward the goal.
+- Show progress in the weekly view, for example “2 of 3 days closed,” and acknowledge when the goal is reached.
+- Evaluate how often users complete a shutdown the following week, especially after a week below their goal.
