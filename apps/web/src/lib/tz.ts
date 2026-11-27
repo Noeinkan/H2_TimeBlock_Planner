@@ -25,6 +25,29 @@ export function addDays(dateStr: string, days: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+/** Monday of the ISO week that contains `dateStr` (calendar date, not a timezone shift). */
+export function startOfIsoWeek(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const sinceMonday = (weekday + 6) % 7;
+  return addDays(dateStr, -sinceMonday);
+}
+
+/**
+ * Dates shown in the schedule. One day, a 3-day window centered on the anchor,
+ * or the Monday–Sunday week that contains it.
+ */
+export function visibleDates(anchor: string, count: number): string[] {
+  if (count >= 7) {
+    const start = startOfIsoWeek(anchor);
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  }
+  if (count === 3) {
+    return [addDays(anchor, -1), anchor, addDays(anchor, 1)];
+  }
+  return [anchor];
+}
+
 export function formatTimeLondon(iso: string): string {
   return parseUtc(iso).toLocaleTimeString("en-GB", {
     timeZone: LONDON,
@@ -49,23 +72,37 @@ export function minutesFromMidnightLondon(iso: string): number {
   return (hour % 24) * 60 + minute;
 }
 
+function dayDiff(fromDay: string, toDay: string): number {
+  const [ay, am, ad] = fromDay.split("-").map(Number);
+  const [by, bm, bd] = toDay.split("-").map(Number);
+  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86400000);
+}
+
+/** Minutes from midnight of `day` in London. A timestamp on the next date is 1440+. */
+export function minutesOnDay(iso: string, day: string): number {
+  const mins = minutesFromMidnightLondon(iso);
+  return mins + dayDiff(day, londonDateOf(iso)) * 1440;
+}
+
 /** London wall-clock minutes on a date → UTC ISO string (DST-aware). */
 export function utcFromLondonMinutes(dateStr: string, minutes: number): string {
-  // 24:00 is midnight at the start of the next day.
-  if (minutes >= 24 * 60) return utcFromLondonMinutes(addDays(dateStr, 1), minutes - 24 * 60);
   const [y, mo, d] = dateStr.split("-").map(Number);
-  const h = Math.floor(minutes / 60);
-  const mi = minutes % 60;
+  // Allow end-of-day (1440) and other overflow to land on the right London date.
+  const extraDays = Math.floor(minutes / 1440);
+  const minOfDay = minutes - extraDays * 1440;
+  const civil = new Date(Date.UTC(y, mo - 1, d + extraDays));
+  const civilStr = civil.toISOString().slice(0, 10);
+  const [yy, mm, dd] = civilStr.split("-").map(Number);
+  const h = Math.floor(minOfDay / 60);
+  const mi = minOfDay % 60;
   for (let offset = -2; offset <= 2; offset++) {
-    const candidate = new Date(Date.UTC(y, mo - 1, d, h - offset, mi, 0));
-    if (
-      minutesFromMidnightLondon(candidate.toISOString()) === minutes &&
-      londonDateStr(candidate) === dateStr
-    ) {
-      return candidate.toISOString();
+    const candidate = new Date(Date.UTC(yy, mm - 1, dd, h - offset, mi, 0));
+    const iso = candidate.toISOString();
+    if (minutesFromMidnightLondon(iso) === minOfDay && londonDateStr(candidate) === civilStr) {
+      return iso;
     }
   }
-  return new Date(Date.UTC(y, mo - 1, d, h, mi, 0)).toISOString();
+  return new Date(Date.UTC(yy, mm - 1, dd, h, mi, 0)).toISOString();
 }
 
 export function nowUtcIso(): string {

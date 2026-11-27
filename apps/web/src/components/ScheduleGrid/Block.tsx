@@ -8,6 +8,9 @@ interface BlockProps {
   block: Block;
   top: number;
   height: number;
+  selected?: boolean;
+  dimmed?: boolean;
+  inColumn?: boolean;
   onPointerDownBody: (e: React.PointerEvent) => void;
   onPointerDownTop: (e: React.PointerEvent) => void;
   onPointerDownBottom: (e: React.PointerEvent) => void;
@@ -33,6 +36,9 @@ export function BlockCard({
   block,
   top,
   height,
+  selected,
+  dimmed = false,
+  inColumn = false,
   onPointerDownBody,
   onPointerDownTop,
   onPointerDownBottom,
@@ -62,8 +68,9 @@ export function BlockCard({
     <div
       role="button"
       tabIndex={0}
+      aria-pressed={selected}
       aria-label={`${title}, ${time}, ${CATEGORY_LABELS[block.category]}, ${STATUS_LABELS[block.status]}`}
-      className={`group absolute left-14 right-2 sm:right-3 overflow-hidden rounded-md border text-left shadow-sm transition-colors touch-pan-y select-none focus-visible:z-10 ${style.card} ${statusClass}`}
+      className={`group absolute overflow-hidden rounded-md border text-left shadow-sm transition-colors touch-pan-y select-none focus-visible:z-10 ${inColumn ? "inset-x-0.5" : "left-14 right-2 sm:right-3"} ${style.card} ${statusClass} ${selected ? "z-10 ring-2 ring-indigo-500" : ""} ${dimmed ? "!opacity-30" : ""}`}
       style={{ top: top + GAP_PX / 2, height: h }}
       data-block=""
       data-testid={`block-${block.id}`}
@@ -95,6 +102,7 @@ export function BlockCard({
 
       <div
         className={`h-full cursor-grab active:cursor-grabbing pl-2.5 pr-7 ${tiny ? "py-0" : oneLine ? "py-1" : "py-1.5"}`}
+        data-testid={`block-body-${block.id}`}
         onPointerDown={onPointerDownBody}
       >
         {oneLine ? (
@@ -127,14 +135,28 @@ export function BlockCard({
         )}
       </div>
 
+      {block.linear_identifier && (
+        <a
+          className="absolute bottom-2 right-2 z-10 rounded bg-white/90 px-1 text-[10px] font-medium text-indigo-700 underline"
+          href={`https://linear.app/issue/${encodeURIComponent(block.linear_identifier)}`}
+          target="_blank"
+          rel="noreferrer"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {block.linear_identifier}
+        </a>
+      )}
+
       <button
         type="button"
         aria-label="Delete block"
         title="Delete block"
-        // Hidden until hover so it doesn't crowd short blocks; always reachable
-        // by keyboard focus. Removed on touch screens, where an invisible
-        // target in the corner would catch taps meant to open the block.
-        className={`absolute right-1 z-10 flex h-5 w-5 [@media(hover:none)]:hidden items-center justify-center rounded text-zinc-500 opacity-0 transition hover:bg-white/80 hover:text-red-600 focus:opacity-100 group-hover:opacity-100 ${tiny ? "top-1/2 -translate-y-1/2" : "top-1"}`}
+        className={`absolute right-1 z-10 flex items-center justify-center rounded transition hover:bg-white hover:text-red-600 ${tiny ? "top-1/2 -translate-y-1/2" : "top-1"} ${
+          inColumn
+            ? "h-6 w-6 bg-white/80 text-zinc-600"
+            : "h-5 w-5 text-zinc-500 opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden"
+        }`}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
@@ -162,17 +184,25 @@ export function GhostBlock({
   top,
   height,
   category = "shallow",
+  inColumn = false,
+  label,
+  time,
 }: {
   top: number;
   height: number;
   category?: BlockCategory;
+  inColumn?: boolean;
+  label?: string;
+  time?: string;
 }) {
   const style = CATEGORY_STYLES[category];
   return (
     <div
-      className={`pointer-events-none absolute left-14 right-2 sm:right-3 rounded-md border-2 border-dashed opacity-80 ${style.card}`}
+      className={`pointer-events-none absolute z-10 overflow-hidden rounded-md border-2 border-dashed opacity-80 ${inColumn ? "inset-x-0.5" : "left-14 right-2 sm:right-3"} ${style.card}`}
       style={{ top: top + GAP_PX / 2, height: Math.max(height - GAP_PX, 14) }}
       data-testid="ghost-block"
-    />
+    >
+      {label && <div className={`truncate px-1 text-xs ${style.text}`}>{label} {time}</div>}
+    </div>
   );
 }

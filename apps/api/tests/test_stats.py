@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from freezegun import freeze_time
 
 
+@freeze_time("2026-07-01T12:00:00Z")
 def test_stats_7d(auth_client):
     base = datetime(2026, 7, 1, tzinfo=UTC)
     auth_client.post(

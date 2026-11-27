@@ -90,7 +90,13 @@ export function CaptureInbox({ date, items, onChange, onSchedule }: CaptureInbox
                 }}
               >
                 <GripVertical className="h-4 w-4 shrink-0 text-zinc-300 group-hover:text-zinc-400 print:hidden" aria-hidden />
-                <span className="min-w-0 flex-1 break-words leading-snug">{i.text}</span>
+                <span className="min-w-0 flex-1 break-words leading-snug">
+                  {i.external_url ? (
+                    <a className="underline" href={i.external_url} target="_blank" rel="noreferrer">
+                      {i.text}
+                    </a>
+                  ) : i.text}
+                </span>
                 {onSchedule && (
                   <button
                     type="button"

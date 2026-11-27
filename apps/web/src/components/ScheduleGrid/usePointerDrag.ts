@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from "react";
-import { SLOT_MINUTES, snapMinutes } from "./snap";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { SLOT_MINUTES, clampMove, clampResize, snapMinutes } from "./snap";
 
 export type DragMode = "create" | "move" | "resize-top" | "resize-bottom" | null;
 
@@ -7,29 +7,61 @@ export interface DragState {
   mode: DragMode;
   pointerId: number;
   startY: number;
+  startX: number;
   startMinutes: number;
   endMinutes: number;
+  /** Press-time range. Live start/end are the preview; math always uses these. */
+  originStartMinutes: number;
+  originEndMinutes: number;
   anchorMinutes: number;
   maxDeltaPx: number;
   blockId?: number;
+  dayIndex: number;
+  originDayIndex: number;
 }
 
 interface UsePointerDragOptions {
   pxPerMin: number;
-  onCreate?: (startMin: number, endMin: number) => void;
-  onMove?: (blockId: number, startMin: number, endMin: number) => void;
+  onCreate?: (startMin: number, endMin: number, dayIndex: number) => void;
+  onMove?: (blockId: number, startMin: number, endMin: number, dayIndex: number) => void;
   /**
    * Fired when the user pressed but did not drag more than CLICK_THRESHOLD_PX.
    * Only emitted for the "create" mode; move/resize are not click-eligible.
    * The anchor is the snapped start minute at the press point.
    */
-  onClickAt?: (anchorMin: number) => void;
+  onClickAt?: (anchorMin: number, dayIndex: number) => void;
   yToMinutes: (y: number) => number;
   onTooShort?: (draggedMinutes: number) => void;
+  /** Inclusive minute bounds of the visible grid. Omit to leave times unclamped. */
+  bounds?: { min: number; max: number };
+  /** Map clientX to a day column. Called only when clientX is a real number. */
+  resolveDayIndex?: (clientX: number) => number;
+  /**
+   * Element whose top is minute 0 of the grid. Pointer y is measured against
+   * this box so a sticky day header inside the scroller does not shift times.
+   */
+  contentRef?: RefObject<HTMLElement | null>;
 }
 
 /** Pixel threshold below which a press-release is treated as a click, not a drag. */
 const CLICK_THRESHOLD_PX = 4;
+
+/** Hold this long on a touch pointer before the gesture becomes a drag. */
+export const LONG_PRESS_MS = 380;
+
+/** Moving farther than this before the hold completes cancels the drag so the page can scroll. */
+export const SCROLL_CANCEL_PX = 10;
+
+interface PendingTouch {
+  pointerId: number;
+  clientX: number;
+  clientY: number;
+  mode: DragMode;
+  anchorMinutes: number;
+  dayIndex: number;
+  timer: number;
+  begin: () => void;
+}
 
 export function usePointerDrag({
   pxPerMin,
@@ -38,6 +70,9 @@ export function usePointerDrag({
   onClickAt,
   yToMinutes,
   onTooShort,
+  bounds,
+  resolveDayIndex,
+  contentRef,
 }: UsePointerDragOptions) {
   const [drag, setDrag] = useState<DragState | null>(null);
   // Mirror the latest drag state into a ref so event handlers attached at
@@ -47,12 +82,58 @@ export function usePointerDrag({
   const dragRef = useRef<DragState | null>(null);
   dragRef.current = drag;
   const containerRef = useRef<HTMLDivElement>(null);
+  const pendingRef = useRef<PendingTouch | null>(null);
+  const suppressClickRef = useRef(false);
 
-  const getLocalY = useCallback((clientY: number) => {
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return 0;
-    return clientY - rect.top + (containerRef.current?.scrollTop ?? 0);
+  const clearPending = useCallback(() => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    window.clearTimeout(pending.timer);
+    pendingRef.current = null;
   }, []);
+
+  useEffect(() => () => clearPending(), [clearPending]);
+
+  // Once a touch drag is picked up, freeze page scroll for the rest of the gesture.
+  useEffect(() => {
+    if (!drag) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevTouch = document.documentElement.style.touchAction;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.touchAction = "none";
+    const stop = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+    };
+    document.addEventListener("touchmove", stop, { passive: false });
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.touchAction = prevTouch;
+      document.removeEventListener("touchmove", stop);
+    };
+  }, [drag]);
+
+  const getLocalY = useCallback(
+    (clientY: number) => {
+      const content = contentRef?.current;
+      if (content) {
+        const rect = content.getBoundingClientRect();
+        return clientY - rect.top;
+      }
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return 0;
+      return clientY - rect.top + (containerRef.current?.scrollTop ?? 0);
+    },
+    [contentRef]
+  );
+
+  const applyBounds = useCallback(
+    (mode: DragMode, start: number, end: number): [number, number] => {
+      if (!bounds) return [start, end];
+      if (mode === "move") return clampMove(start, end, bounds.min, bounds.max);
+      return clampResize(start, end, bounds.min, bounds.max);
+    },
+    [bounds]
+  );
 
   const handlePointerDown = useCallback(
     (
@@ -60,125 +141,210 @@ export function usePointerDrag({
       mode: DragMode,
       blockId?: number,
       startMin?: number,
-      endMin?: number
+      endMin?: number,
+      originDayIndex?: number
     ) => {
       if (!mode) return;
-      e.preventDefault();
-      // setPointerCapture exists in real browsers but not in older jsdom
-      // versions used by our tests. Guard so test failures aren't masked by
-      // an unrelated MissingMethodError.
-      const ct = e.currentTarget as HTMLElement & {
+      clearPending();
+
+      const y = getLocalY(e.clientY);
+      const startX = Number.isFinite(e.clientX) ? e.clientX : 0;
+      const minutes = yToMinutes(y);
+      const fromPointer = Number.isFinite(e.clientX)
+        ? resolveDayIndex?.(e.clientX)
+        : undefined;
+      const dayIndex = originDayIndex ?? fromPointer ?? 0;
+      const captureEl = e.currentTarget as HTMLElement & {
         setPointerCapture?: (id: number) => void;
       };
-      if (typeof ct.setPointerCapture === "function") {
-        ct.setPointerCapture(e.pointerId);
+
+      const begin = () => {
+        const anchor = snapMinutes(minutes);
+        const originStart = startMin ?? anchor;
+        const originEnd = endMin ?? anchor + SLOT_MINUTES;
+        const next: DragState =
+          mode === "create"
+            ? {
+                mode,
+                pointerId: e.pointerId,
+                startY: y,
+                startX,
+                startMinutes: anchor,
+                endMinutes: anchor + SLOT_MINUTES,
+                originStartMinutes: anchor,
+                originEndMinutes: anchor + SLOT_MINUTES,
+                anchorMinutes: anchor,
+                maxDeltaPx: 0,
+                blockId,
+                dayIndex,
+                originDayIndex: dayIndex,
+              }
+            : {
+                mode,
+                pointerId: e.pointerId,
+                startY: y,
+                startX,
+                startMinutes: originStart,
+                endMinutes: originEnd,
+                originStartMinutes: originStart,
+                originEndMinutes: originEnd,
+                anchorMinutes: minutes,
+                maxDeltaPx: 0,
+                blockId,
+                dayIndex,
+                originDayIndex: dayIndex,
+              };
+        dragRef.current = next;
+        setDrag(next);
+        if (typeof captureEl.setPointerCapture === "function") {
+          try {
+            captureEl.setPointerCapture(e.pointerId);
+          } catch {
+            /* pointer already released */
+          }
+        }
+      };
+
+      // Touch: wait to pick up so a swipe can scroll. Mouse: drag immediately.
+      if (e.pointerType === "touch") {
+        const pending: PendingTouch = {
+          pointerId: e.pointerId,
+          clientX: startX,
+          clientY: e.clientY,
+          mode,
+          anchorMinutes: snapMinutes(minutes),
+          dayIndex,
+          timer: 0,
+          begin,
+        };
+        pending.timer = window.setTimeout(() => {
+          if (pendingRef.current !== pending) return;
+          pendingRef.current = null;
+          begin();
+        }, LONG_PRESS_MS);
+        pendingRef.current = pending;
+        return;
       }
-      const y = getLocalY(e.clientY);
-      const minutes = yToMinutes(y);
-      const anchor = snapMinutes(minutes);
-      const next: DragState =
-        mode === "create"
-          ? {
-              mode,
-              pointerId: e.pointerId,
-              startY: y,
-              startMinutes: anchor,
-              endMinutes: anchor + SLOT_MINUTES,
-              anchorMinutes: anchor,
-              maxDeltaPx: 0,
-              blockId,
-            }
-          : {
-              mode,
-              pointerId: e.pointerId,
-              startY: y,
-              startMinutes: startMin ?? minutes,
-              endMinutes: endMin ?? minutes + SLOT_MINUTES,
-              anchorMinutes: minutes,
-              maxDeltaPx: 0,
-              blockId,
-            };
-      dragRef.current = next;
-      setDrag(next);
+
+      begin();
     },
-    [getLocalY, yToMinutes]
+    [clearPending, getLocalY, resolveDayIndex, yToMinutes]
   );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent) => {
+      const pending = pendingRef.current;
+      if (pending && pending.pointerId === e.pointerId && !dragRef.current) {
+        const clientX = Number.isFinite(e.clientX) ? e.clientX : pending.clientX;
+        const dist = Math.hypot(e.clientY - pending.clientY, clientX - pending.clientX);
+        if (dist > SCROLL_CANCEL_PX) clearPending();
+        return;
+      }
+
       const dragSnap = dragRef.current;
       if (!dragSnap || dragSnap.pointerId !== e.pointerId) return;
-      const drag = dragSnap;
+      const current = dragSnap;
       const y = getLocalY(e.clientY);
-      const rawDeltaMin = (y - drag.startY) / pxPerMin;
-      const rawDeltaPx = Math.abs(y - drag.startY);
-      const maxDeltaPx = Math.max(drag.maxDeltaPx, rawDeltaPx);
+      const clientX = Number.isFinite(e.clientX) ? e.clientX : current.startX;
+      const rawDeltaMin = (y - current.startY) / pxPerMin;
+      const rawDeltaPx = Math.hypot(y - current.startY, clientX - current.startX);
+      const maxDeltaPx = Math.max(current.maxDeltaPx, rawDeltaPx);
+      const nextDay =
+        current.mode === "resize-top" || current.mode === "resize-bottom"
+          ? current.originDayIndex
+          : Number.isFinite(e.clientX) && resolveDayIndex
+            ? resolveDayIndex(e.clientX)
+            : current.dayIndex;
 
-      if (drag.mode === "create") {
-        // Symmetric drag around the anchor minute. We snap the sum so that
-        // an already-snapped anchor stays put when rawDeltaMin rounds to
-        // zero, and an unaligned press lands cleanly on a 15-min grid line.
-        const current = drag.anchorMinutes + rawDeltaMin;
-        const start = snapMinutes(Math.min(drag.anchorMinutes, current));
-        const end = snapMinutes(Math.max(drag.anchorMinutes, current)) + SLOT_MINUTES;
-        const next = { ...drag, startMinutes: start, endMinutes: end, maxDeltaPx };
+      if (current.mode === "create") {
+        const cursor = current.anchorMinutes + rawDeltaMin;
+        const start = snapMinutes(Math.min(current.anchorMinutes, cursor));
+        const end = snapMinutes(Math.max(current.anchorMinutes, cursor)) + SLOT_MINUTES;
+        const [startMinutes, endMinutes] = applyBounds("create", start, end);
+        const next = { ...current, startMinutes, endMinutes, dayIndex: nextDay, maxDeltaPx };
         dragRef.current = next;
         setDrag(next);
-      } else if (drag.mode === "move" && drag.blockId != null) {
-        const duration = drag.endMinutes - drag.startMinutes;
-        // Snap the *sum* once. startMinutes is already slot-aligned, so
-        // pre-snap'ing the delta and adding it would re-round and drift
-        // (e.g. startMinutes=540 + snap(7)=15 → 555; with raw addition we
-        // get 540+7=547 → snap=540, matching the user's intent).
-        const newStart = snapMinutes(drag.startMinutes + rawDeltaMin);
-        const next = {
-          ...drag,
-          startMinutes: newStart,
-          endMinutes: newStart + duration,
-          maxDeltaPx,
-        };
+      } else if (current.mode === "move" && current.blockId != null) {
+        const duration = current.originEndMinutes - current.originStartMinutes;
+        const newStart = snapMinutes(current.originStartMinutes + rawDeltaMin);
+        const [startMinutes, endMinutes] = applyBounds(
+          "move",
+          newStart,
+          newStart + duration
+        );
+        const next = { ...current, startMinutes, endMinutes, dayIndex: nextDay, maxDeltaPx };
         dragRef.current = next;
         setDrag(next);
-      } else if (drag.mode === "resize-top") {
-        const next = {
-          ...drag,
-          startMinutes: snapMinutes(drag.startMinutes + rawDeltaMin),
-          maxDeltaPx,
-        };
+      } else if (current.mode === "resize-top") {
+        const snapped = snapMinutes(current.originStartMinutes + rawDeltaMin);
+        const [startMinutes, endMinutes] = applyBounds(
+          "resize-top",
+          snapped,
+          current.originEndMinutes
+        );
+        const next = { ...current, startMinutes, endMinutes, dayIndex: nextDay, maxDeltaPx };
         dragRef.current = next;
         setDrag(next);
-      } else if (drag.mode === "resize-bottom") {
-        const next = {
-          ...drag,
-          endMinutes: snapMinutes(drag.endMinutes + rawDeltaMin),
-          maxDeltaPx,
-        };
+      } else if (current.mode === "resize-bottom") {
+        const snapped = snapMinutes(current.originEndMinutes + rawDeltaMin);
+        const [startMinutes, endMinutes] = applyBounds(
+          "resize-bottom",
+          current.originStartMinutes,
+          snapped
+        );
+        const next = { ...current, startMinutes, endMinutes, dayIndex: nextDay, maxDeltaPx };
         dragRef.current = next;
         setDrag(next);
       } else {
-        const next = { ...drag, maxDeltaPx };
+        const next = { ...current, dayIndex: nextDay, maxDeltaPx };
         dragRef.current = next;
         setDrag(next);
       }
     },
-    [getLocalY, pxPerMin]
+    [applyBounds, clearPending, getLocalY, pxPerMin, resolveDayIndex]
   );
 
-  const handlePointerUp = useCallback(
-    (e: React.PointerEvent) => {
-      // Read from the ref so we see the latest scheduled drag even if the
-      // pointerdown's setDrag(...) hasn't been committed yet (matters when
-      // tests dispatch pointerdown+pointerup synchronously).
+  const finishPointer = useCallback(
+    (pointerId: number, commit: boolean) => {
+      const pending = pendingRef.current;
+      if (pending && pending.pointerId === pointerId && !dragRef.current) {
+        const { mode, anchorMinutes, dayIndex } = pending;
+        clearPending();
+        // A touch tap on empty space creates a block. A tap on a block falls
+        // through to the click handler so the editor can open.
+        if (commit && mode === "create" && onClickAt) onClickAt(anchorMinutes, dayIndex);
+        return;
+      }
+
       const dragSnap = dragRef.current;
-      if (!dragSnap || dragSnap.pointerId !== e.pointerId) return;
-      const { mode, startMinutes, endMinutes, blockId, anchorMinutes, maxDeltaPx } = dragSnap;
+      if (!dragSnap || dragSnap.pointerId !== pointerId) return;
+      const {
+        mode,
+        startMinutes,
+        endMinutes,
+        blockId,
+        anchorMinutes,
+        maxDeltaPx,
+        dayIndex,
+        originStartMinutes,
+        originEndMinutes,
+        originDayIndex,
+      } = dragSnap;
       dragRef.current = null;
       setDrag(null);
+      if (!commit) return;
 
-      // Click-without-drag: treat as a click to create a default block at the
-      // anchor. Move/resize never emit a click — those need an actual drag.
+      if (maxDeltaPx >= CLICK_THRESHOLD_PX) suppressClickRef.current = true;
+
       if (mode === "create" && maxDeltaPx < CLICK_THRESHOLD_PX) {
-        if (onClickAt) onClickAt(anchorMinutes);
+        if (onClickAt) onClickAt(anchorMinutes, dayIndex);
+        return;
+      }
+
+      if (
+        (mode === "move" || mode === "resize-top" || mode === "resize-bottom") &&
+        maxDeltaPx < CLICK_THRESHOLD_PX
+      ) {
         return;
       }
 
@@ -191,25 +357,44 @@ export function usePointerDrag({
         }
         return;
       }
-      if (mode === "create" && onCreate) onCreate(startMinutes, endMinutes);
+      if (
+        mode !== "create" &&
+        startMinutes === originStartMinutes &&
+        endMinutes === originEndMinutes &&
+        dayIndex === originDayIndex
+      ) {
+        return;
+      }
+      if (mode === "create" && onCreate) onCreate(startMinutes, endMinutes, dayIndex);
       if (
         (mode === "move" || mode === "resize-top" || mode === "resize-bottom") &&
         blockId &&
         onMove
       ) {
-        onMove(blockId, startMinutes, endMinutes);
+        onMove(blockId, startMinutes, endMinutes, dayIndex);
       }
     },
-    [onCreate, onMove, onClickAt, onTooShort]
+    [clearPending, onClickAt, onCreate, onMove, onTooShort]
   );
 
-  // The browser cancels the pointer when it takes over the gesture (a touch
-  // that turns into a scroll, a system dialog). Without a reset the ghost
-  // block would stay stuck on the grid.
-  const handlePointerCancel = useCallback((e: React.PointerEvent) => {
-    if (dragRef.current?.pointerId !== e.pointerId) return;
-    dragRef.current = null;
-    setDrag(null);
+  const handlePointerUp = useCallback(
+    (e: React.PointerEvent) => {
+      finishPointer(e.pointerId, true);
+    },
+    [finishPointer]
+  );
+
+  const handlePointerCancel = useCallback(
+    (e: React.PointerEvent) => {
+      finishPointer(e.pointerId, false);
+    },
+    [finishPointer]
+  );
+
+  const consumeSuppressedClick = useCallback(() => {
+    if (!suppressClickRef.current) return false;
+    suppressClickRef.current = false;
+    return true;
   }, []);
 
   return {
@@ -220,5 +405,6 @@ export function usePointerDrag({
     handlePointerMove,
     handlePointerUp,
     handlePointerCancel,
+    consumeSuppressedClick,
   };
 }

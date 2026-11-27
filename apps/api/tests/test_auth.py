@@ -36,6 +36,15 @@ def test_me_authenticated(auth_client):
     assert r.json()["username"] == "testuser"
 
 
+def test_logout_revokes_session(client):
+    assert login(client).status_code == 204
+    session_id = client.cookies.get("session_id")
+    assert session_id
+    assert client.post("/api/auth/logout").status_code == 204
+    client.cookies.set("session_id", session_id)
+    assert client.get("/api/auth/me").status_code == 401
+
+
 def test_password_change(auth_client):
     r = auth_client.post(
         "/api/auth/password",

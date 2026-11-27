@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { CheckCheck, LayoutTemplate, Plus } from "lucide-react";
-import type { Block, InboxItem } from "../../types";
+import type { Block, InboxItem, LinearIssue } from "../../types";
 import { api, errorMessage } from "../../api/client";
 import { blockMinutes, formatDuration } from "../../lib/blocks";
 import { londonDateStr, minutesFromMidnightLondon, parseUtc } from "../../lib/tz";
@@ -14,6 +14,7 @@ import { EditBlockDialog } from "./EditBlockDialog";
 import { findFreeSlot } from "./freeSlot";
 import { HourRangeControl } from "./HourRangeControl";
 import { NowLine } from "./NowLine";
+import { slotFromClientPoint } from "./linearDrop";
 import { minutesToY, pxPerMinute, yToMinutes as yToMin } from "./snap";
 import { useBlockPersistence } from "./useBlockPersistence";
 import { useHourRange } from "./useHourRange";
@@ -65,6 +66,7 @@ export function ScheduleGrid({
   const [dropActive, setDropActive] = useState(false);
   const [confirmRedraw, setConfirmRedraw] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
   const persistence = useBlockPersistence({ date, blocks, onBlocksChange, refresh });
 
   const gridHeight = (endHour - startHour) * HOUR_HEIGHT_PX;
@@ -78,6 +80,7 @@ export function ScheduleGrid({
   const drag = usePointerDrag({
     pxPerMin,
     yToMinutes,
+    contentRef,
     onCreate: (s, e) => persistence.create(s, e),
     onMove: (id, s, e) => {
       const block = persistence.blocksRef.current.find((b) => b.id === id);
@@ -91,6 +94,39 @@ export function ScheduleGrid({
     },
     onTooShort: () => toast.show("Block too short — drag at least one slot", { kind: "error" }),
   });
+
+  const placeLinear = (issue: LinearIssue, clientX: number, clientY: number) => {
+    const rect = contentRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const slot = slotFromClientPoint({
+      clientX, clientY, left: rect.left + 56, top: rect.top + GRID_TOP_PAD_PX,
+      width: rect.width - 56, height: gridHeight, dates: [date], startHour, endHour, pxPerMin,
+      durationMin: CLICK_BLOCK_MINUTES,
+    });
+    if (!slot) return;
+    void persistence.create(slot.startMin, slot.startMin + CLICK_BLOCK_MINUTES, {
+      title: issue.title.trim().slice(0, 200) || issue.identifier,
+      category: "deep",
+      linear_issue_id: issue.id,
+      linear_identifier: issue.identifier,
+    });
+  };
+  const placeLinearRef = useRef(placeLinear);
+  placeLinearRef.current = placeLinear;
+  useEffect(() => {
+    const onDrop = (event: Event) => {
+      const detail = (event as CustomEvent).detail as {
+        issue?: LinearIssue;
+        clientX?: number;
+        clientY?: number;
+      };
+      if (detail?.issue && detail.clientX != null && detail.clientY != null) {
+        placeLinearRef.current(detail.issue, detail.clientX, detail.clientY);
+      }
+    };
+    window.addEventListener("tb-linear-drop", onDrop);
+    return () => window.removeEventListener("tb-linear-drop", onDrop);
+  }, []);
 
   const nextFreeSlot = () => {
     const from = nowMinute ?? DEFAULT_START_MINUTE;
@@ -177,14 +213,6 @@ export function ScheduleGrid({
     if (block) onInboxPromoted?.(item.id, block);
   };
 
-  // Touch presses scroll the grid instead of dragging; a tap still creates or
-  // opens a block. Dragging blocks is for mouse and pen.
-  const forPointer =
-    (handler: (e: React.PointerEvent) => void) => (e: React.PointerEvent) => {
-      if (e.pointerType === "touch") return;
-      handler(e);
-    };
-
   return (
     <section
       className="card flex h-full min-h-0 flex-col overflow-hidden print:h-auto print:overflow-visible"
@@ -256,6 +284,7 @@ export function ScheduleGrid({
         ref={drag.containerRef}
         className={`scroll-thin relative min-h-[400px] flex-1 overflow-y-auto touch-pan-y transition-colors print:min-h-0 print:flex-none print:overflow-visible ${dropActive ? "bg-indigo-50/60" : ""}`}
         data-testid="schedule-grid"
+        data-dragging={drag.drag ? "true" : "false"}
         onPointerMove={drag.handlePointerMove}
         onPointerUp={drag.handlePointerUp}
         onPointerCancel={drag.handlePointerCancel}
@@ -278,6 +307,7 @@ export function ScheduleGrid({
         onDrop={onDrop}
       >
         <div
+          ref={contentRef}
           className="print-zoom relative cursor-cell"
           style={
             {
@@ -327,20 +357,22 @@ export function ScheduleGrid({
                 block={block}
                 top={toY(start)}
                 height={(end - start) * pxPerMin}
-                onClick={() => setSelectedBlock(block)}
+                onClick={() => {
+                  if (!drag.consumeSuppressedClick()) setSelectedBlock(block);
+                }}
                 onDelete={() => persistence.remove(block)}
-                onPointerDownBody={forPointer((e) => {
+                onPointerDownBody={(e) => {
                   e.stopPropagation();
                   drag.handlePointerDown(e, "move", block.id, start, end);
-                })}
-                onPointerDownTop={forPointer((e) => {
+                }}
+                onPointerDownTop={(e) => {
                   e.stopPropagation();
                   drag.handlePointerDown(e, "resize-top", block.id, start, end);
-                })}
-                onPointerDownBottom={forPointer((e) => {
+                }}
+                onPointerDownBottom={(e) => {
                   e.stopPropagation();
                   drag.handlePointerDown(e, "resize-bottom", block.id, start, end);
-                })}
+                }}
               />
             );
           })}

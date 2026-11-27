@@ -79,7 +79,7 @@ describe("usePointerDrag", () => {
     });
 
     expect(onClickAt).toHaveBeenCalledTimes(1);
-    expect(onClickAt).toHaveBeenCalledWith(300);
+    expect(onClickAt).toHaveBeenCalledWith(300, 0);
     expect(onCreate).not.toHaveBeenCalled();
   });
 
@@ -326,8 +326,223 @@ describe("usePointerDrag", () => {
     });
 
     expect(onClickAt).toHaveBeenCalledTimes(1);
-    expect(onClickAt).toHaveBeenCalledWith(300);
+    expect(onClickAt).toHaveBeenCalledWith(300, 0);
     expect(onCreate).not.toHaveBeenCalled();
     expect(onTooShort).not.toHaveBeenCalled();
+  });
+
+  it("move mode: a later pointermove does not double-count the delta", () => {
+    const { result, onMove, down } = setup();
+
+    act(() => {
+      result.current.handlePointerDown(down(245), "move", 7, 540, 570);
+    });
+    act(() => {
+      result.current.handlePointerMove({
+        pointerId: 1,
+        clientY: 265,
+      } as unknown as React.PointerEvent);
+    });
+    act(() => {
+      result.current.handlePointerMove({
+        pointerId: 1,
+        clientY: 285,
+      } as unknown as React.PointerEvent);
+    });
+    act(() => {
+      result.current.handlePointerUp({
+        pointerId: 1,
+      } as unknown as React.PointerEvent);
+    });
+
+    expect(onMove).toHaveBeenCalledTimes(1);
+    const [, newStart, newEnd] = onMove.mock.calls[0];
+    // Total travel is 40 minutes from the original 540, not 20 then another 40.
+    expect(newStart).toBe(585);
+    expect(newEnd).toBe(615);
+  });
+
+  it("move mode: horizontal travel changes the day index", () => {
+    const { result, onMove } = setup({
+      resolveDayIndex: (x: number) => (x >= 50 ? 2 : 0),
+    });
+    const target = { setPointerCapture: vi.fn() };
+
+    act(() => {
+      result.current.handlePointerDown(
+        {
+          preventDefault: vi.fn(),
+          pointerId: 1,
+          clientY: 245,
+          clientX: 10,
+          currentTarget: target,
+        } as unknown as React.PointerEvent,
+        "move",
+        7,
+        540,
+        570,
+        0
+      );
+    });
+    act(() => {
+      result.current.handlePointerMove({
+        pointerId: 1,
+        clientY: 265,
+        clientX: 80,
+      } as unknown as React.PointerEvent);
+    });
+    act(() => {
+      result.current.handlePointerUp({
+        pointerId: 1,
+      } as unknown as React.PointerEvent);
+    });
+
+    expect(onMove).toHaveBeenCalledWith(7, 555, 585, 2);
+  });
+
+  it("touch: a hold picks the block up, and a flick cancels so the page can scroll", () => {
+    vi.useFakeTimers();
+    try {
+      const { result, onMove, onClickAt } = setup();
+      const down = {
+        preventDefault: vi.fn(),
+        pointerId: 1,
+        pointerType: "touch",
+        clientY: 245,
+        clientX: 10,
+        currentTarget: { setPointerCapture: vi.fn() },
+      } as unknown as React.PointerEvent;
+
+      act(() => {
+        result.current.handlePointerDown(down, "move", 7, 540, 570);
+      });
+      expect(result.current.drag).toBeNull();
+
+      act(() => {
+        result.current.handlePointerMove({
+          pointerId: 1,
+          pointerType: "touch",
+          clientY: 280,
+          clientX: 10,
+        } as unknown as React.PointerEvent);
+      });
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(result.current.drag).toBeNull();
+      act(() => {
+        result.current.handlePointerUp({
+          pointerId: 1,
+        } as unknown as React.PointerEvent);
+      });
+      expect(onMove).not.toHaveBeenCalled();
+      expect(onClickAt).not.toHaveBeenCalled();
+
+      act(() => {
+        result.current.handlePointerDown(down, "move", 7, 540, 570);
+      });
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(result.current.drag).not.toBeNull();
+      act(() => {
+        result.current.handlePointerMove({
+          pointerId: 1,
+          clientY: 285,
+          clientX: 10,
+        } as unknown as React.PointerEvent);
+      });
+      act(() => {
+        result.current.handlePointerUp({
+          pointerId: 1,
+        } as unknown as React.PointerEvent);
+      });
+      expect(onMove).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("measures pointer y against contentRef, ignoring a header in the scroller", () => {
+    const contentRef = {
+      current: {
+        getBoundingClientRect: () =>
+          ({
+            top: 50,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: 0,
+            height: 0,
+            x: 0,
+            y: 50,
+            toJSON: () => ({}),
+          }) as DOMRect,
+      } as HTMLElement,
+    };
+    const { result, onClickAt } = setup({ contentRef });
+    act(() => {
+      result.current.handlePointerDown(
+        {
+          preventDefault: vi.fn(),
+          pointerId: 1,
+          clientY: 50,
+          currentTarget: { setPointerCapture: vi.fn() },
+        } as unknown as React.PointerEvent,
+        "create"
+      );
+    });
+    act(() => {
+      result.current.handlePointerUp({
+        pointerId: 1,
+      } as unknown as React.PointerEvent);
+    });
+    // content top is 50, so localY is 0 → 300. The scroll container stub sits at 100.
+    expect(onClickAt).toHaveBeenCalledWith(300, 0);
+  });
+
+  it("pointercancel drops a drag without saving it", () => {
+    const { result, onMove, down } = setup();
+    act(() => {
+      result.current.handlePointerDown(down(245), "move", 7, 540, 570);
+    });
+    act(() => {
+      result.current.handlePointerMove({
+        pointerId: 1,
+        clientY: 285,
+      } as unknown as React.PointerEvent);
+    });
+    act(() => {
+      result.current.handlePointerCancel({
+        pointerId: 1,
+      } as unknown as React.PointerEvent);
+    });
+    expect(onMove).not.toHaveBeenCalled();
+    expect(result.current.drag).toBeNull();
+  });
+
+  it("touch: a tap on empty space still creates via onClickAt", () => {
+    const { result, onClickAt, onCreate } = setup();
+    act(() => {
+      result.current.handlePointerDown(
+        {
+          preventDefault: vi.fn(),
+          pointerId: 1,
+          pointerType: "touch",
+          clientY: 100,
+          clientX: 0,
+          currentTarget: { setPointerCapture: vi.fn() },
+        } as unknown as React.PointerEvent,
+        "create"
+      );
+    });
+    act(() => {
+      result.current.handlePointerUp({
+        pointerId: 1,
+      } as unknown as React.PointerEvent);
+    });
+    expect(onClickAt).toHaveBeenCalledWith(300, 0);
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(result.current.drag).toBeNull();
   });
 });

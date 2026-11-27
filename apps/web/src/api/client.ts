@@ -162,4 +162,25 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ date }),
     }),
+  linearIssues: () =>
+    request<import("../types").LinearIssuesResponse>("/api/linear/issues"),
+  linearCreateSubissue: (body: { title: string; parent_id: string; team_id: string }) =>
+    request<import("../types").LinearIssue>("/api/linear/issues", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  linearMoveParent: (issueId: string, parentId: string) =>
+    request<import("../types").LinearIssue>(`/api/linear/issues/${issueId}/parent`, {
+      method: "POST",
+      body: JSON.stringify({ parent_id: parentId }),
+    }),
+  linearClose: (issueId: string) =>
+    request<import("../types").LinearIssue>(`/api/linear/issues/${issueId}/close`, {
+      method: "POST",
+    }),
+  syncStatus: () => request<import("../types").SyncStatus>("/api/sync/status"),
+  syncPull: () =>
+    request<import("../types").SyncStatus>("/api/sync/pull", { method: "POST" }),
+  syncPush: () =>
+    request<import("../types").SyncStatus>("/api/sync/push", { method: "POST" }),
 };

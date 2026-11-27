@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import init_db
-from app.routers import auth, blocks, day, inbox, meta, stats, templates, week
+from app.routers import auth, blocks, day, inbox, linear, meta, stats, sync, templates, week
 
 
 @asynccontextmanager
@@ -32,6 +32,8 @@ def create_app() -> FastAPI:
     app.include_router(stats.router, prefix="/api")
     app.include_router(templates.router, prefix="/api")
     app.include_router(week.router, prefix="/api")
+    app.include_router(linear.router, prefix="/api")
+    app.include_router(sync.router, prefix="/api")
     return app
 
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarDays, CalendarRange, Keyboard, LogOut, MoreHorizontal, Printer } from "lucide-react";
 import { api, onUnauthorized } from "./api/client";
 import { Login } from "./components/Login";
@@ -6,10 +6,13 @@ import { DateHeader } from "./components/DateHeader";
 import { MetricsBar } from "./components/MetricsBar";
 import { DaySkeleton, FullPageSpinner, LoadError } from "./components/LoadingStates";
 import { ScheduleGrid, type ScheduleGridHandle } from "./components/ScheduleGrid/ScheduleGrid";
+import { MultiDayScheduleGrid } from "./components/ScheduleGrid/MultiDayScheduleGrid";
 import { ShortcutsDialog, type ShortcutHelp } from "./components/ShortcutsDialog";
 import { QUICK_CAPTURE_ID } from "./components/SidePanel/CaptureInbox";
+import { LinearIssues } from "./components/SidePanel/LinearIssues";
 import { SidePanel } from "./components/SidePanel/SidePanel";
-import { useToast } from "./components/toast/toastContext";
+import { SyncControl } from "./components/SyncControl";
+import { useToast, type ToastAction } from "./components/toast/toastContext";
 import { LogoMark } from "./components/ui/LogoMark";
 import { Menu } from "./components/ui/Menu";
 import { WeekView } from "./components/Week/WeekView";
@@ -21,8 +24,9 @@ import { clearOfflineData } from "./pwa/clearOfflineData";
 import { OfflineBanner } from "./pwa/OfflineBanner";
 import { formatLongDate, formatShortDate, formatWeekRange, startOfWeek } from "./lib/dates";
 import { addDays, londonDateStr } from "./lib/tz";
+import type { Block } from "./types";
 
-type View = "day" | "week";
+type View = "day" | "calendar" | "week";
 /** On narrow screens the day view shows one pane at a time. */
 type Pane = "schedule" | "side";
 
@@ -48,7 +52,10 @@ function withUpperCase(map: ShortcutMap): ShortcutMap {
 
 function loadView(): View {
   try {
-    return localStorage.getItem(VIEW_KEY) === "week" ? "week" : "day";
+    const saved = localStorage.getItem(VIEW_KEY);
+    if (saved === "week") return "week";
+    if (saved === "calendar" || saved === "3day") return "calendar";
+    return "day";
   } catch {
     return "day";
   }
@@ -56,6 +63,11 @@ function loadView(): View {
 
 export default function App() {
   const toast = useToast();
+  const showToast = useCallback(
+    (message: string, kind: "error" | "info" = "info", action?: ToastAction) =>
+      toast.show(message, { kind, action }),
+    [toast]
+  );
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [date, setDate] = useState(londonDateStr());
   const [view, setView] = useState<View>(loadView);
@@ -67,7 +79,7 @@ export default function App() {
 
   // Only fetch when we know we have a session; this avoids a 401 race that
   // briefly renders "Not authenticated" inside the app shell.
-  const { bundle, patch, error, refresh } = useDayBundle(authed === true && view === "day" ? date : null);
+  const { bundle, patch, error, refresh } = useDayBundle(authed === true && view !== "week" ? date : null);
   const week = useWeek(authed === true && view === "week" ? weekStart : null);
   const { stats, refresh: refreshStats } = useStats(authed === true ? "7d" : null);
 
@@ -129,12 +141,12 @@ export default function App() {
       d: () => setView("day"),
       w: () => setView("week"),
       n: () => {
-        if (view !== "day") return openDay(date);
         setPane("schedule");
-        gridRef.current?.addBlock();
+        if (view !== "week") gridRef.current?.addBlock();
+        else openDay(date);
       },
       c: () => {
-        setView("day");
+        if (view === "week") setView("day");
         setPane("side");
         // The field may only become visible after the switch renders.
         requestAnimationFrame(() => document.getElementById(QUICK_CAPTURE_ID)?.focus());
@@ -159,12 +171,21 @@ export default function App() {
   if (authed === null) return <FullPageSpinner />;
   if (!authed) return <Login onSuccess={() => setAuthed(true)} />;
 
+  const onInboxPromoted = (itemId: number, block: Block) =>
+    patch((prev) => ({
+      inbox: prev.inbox.map((item) =>
+        item.id === itemId
+          ? { ...item, triaged_at: new Date().toISOString(), promoted_block_id: block.id }
+          : item
+      ),
+    }));
+
   const menu = (
     <Menu
       label="More actions"
       trigger={<MoreHorizontal className="h-5 w-5" aria-hidden />}
       items={[
-        { label: view === "week" ? "Print week" : "Print day", icon: Printer, shortcut: "P", onSelect: () => window.print() },
+        { label: "Print", icon: Printer, shortcut: "P", onSelect: () => window.print() },
         { label: "Keyboard shortcuts", icon: Keyboard, shortcut: "?", onSelect: () => setShowShortcuts(true) },
         null,
         { label: "Sign out", icon: LogOut, onSelect: signOut },
@@ -177,6 +198,9 @@ export default function App() {
       <button type="button" aria-pressed={view === "day"} onClick={() => setView("day")} title="Day view (D)">
         <CalendarDays className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
         Day
+      </button>
+      <button type="button" aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>
+        Calendar
       </button>
       <button type="button" aria-pressed={view === "week"} onClick={() => setView("week")} title="Week view (W)">
         <CalendarRange className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
@@ -202,7 +226,7 @@ export default function App() {
             />
           </div>
           <div className="hidden lg:block">{viewSwitch}</div>
-          {view === "day" && (
+          {view !== "week" && (
             <div className="hidden sm:block">
               <MetricsBar blocks={bundle?.blocks ?? null} streak={stats?.streak ?? null} />
             </div>
@@ -210,21 +234,32 @@ export default function App() {
           {menu}
         </div>
         <div className="flex items-center gap-2 px-3 pb-2.5 lg:hidden">
-          <div className="segmented grid flex-1 grid-cols-3" role="tablist" aria-label="View">
+          <div className="segmented grid flex-1 grid-cols-4" role="tablist" aria-label="View">
             <button
               type="button"
               role="tab"
               aria-selected={view === "day" && pane === "schedule"}
               onClick={() => openDay(date)}
             >
-              Schedule
+              Day
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={view === "day" && pane === "side"}
+              aria-selected={view === "calendar" && pane === "schedule"}
               onClick={() => {
-                setView("day");
+                setView("calendar");
+                setPane("schedule");
+              }}
+            >
+              Calendar
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view !== "week" && pane === "side"}
+              onClick={() => {
+                if (view === "week") setView("day");
                 setPane("side");
               }}
             >
@@ -234,11 +269,18 @@ export default function App() {
               Week
             </button>
           </div>
-          {view === "day" && (
+          {view !== "week" && (
             <div className="sm:hidden">
               <MetricsBar blocks={bundle?.blocks ?? null} streak={stats?.streak ?? null} compact />
             </div>
           )}
+        </div>
+        <div className="mx-auto max-w-[1440px] px-3 pb-2 sm:px-6">
+          <SyncControl onToast={showToast} onSynced={() => {
+            void refresh();
+            void week.refresh();
+            void refreshStats();
+          }} />
         </div>
       </header>
       <OfflineBanner />
@@ -261,27 +303,37 @@ export default function App() {
           />
         )}
 
-        {view === "day" && !bundle && error && <LoadError message={error} onRetry={() => refresh()} />}
-        {view === "day" && !bundle && !error && <DaySkeleton />}
-        {view === "day" && bundle && (
+        {view !== "week" && !bundle && error && <LoadError message={error} onRetry={() => refresh()} />}
+        {view !== "week" && !bundle && !error && <DaySkeleton />}
+        {view !== "week" && bundle && (
           <div className="grid h-full gap-4 lg:grid-cols-[minmax(0,1fr)_360px] print:grid-cols-[minmax(0,1fr)_34%] print:gap-3">
-            <div className={`min-h-0 print:block ${pane === "side" ? "hidden lg:block" : ""}`}>
-              <ScheduleGrid
+            <div className={`min-h-0 flex-col print:block ${pane === "side" ? "hidden lg:flex" : "flex"}`}>
+              <details className="card mb-2 shrink-0 p-2 print:hidden">
+                <summary className="cursor-pointer text-sm">Linear issues</summary>
+                <LinearIssues onToast={showToast} />
+              </details>
+              {view === "calendar" ? (
+                <MultiDayScheduleGrid
+                  ref={gridRef}
+                  date={date}
+                  blocks={bundle.blocks}
+                  onBlocksChange={(blocks, forDate) => {
+                    if (forDate === date) patch({ blocks });
+                  }}
+                  onSelectDate={setDate}
+                  onInboxPromoted={onInboxPromoted}
+                  onToast={showToast}
+                  refresh={refresh}
+                />
+              ) : <ScheduleGrid
+                key={date}
                 ref={gridRef}
                 date={date}
                 blocks={bundle.blocks}
                 onBlocksChange={(blocks) => patch({ blocks })}
-                onInboxPromoted={(itemId, block) =>
-                  patch((prev) => ({
-                    inbox: prev.inbox.map((i) =>
-                      i.id === itemId
-                        ? { ...i, triaged_at: new Date().toISOString(), promoted_block_id: block.id }
-                        : i
-                    ),
-                  }))
-                }
+                onInboxPromoted={onInboxPromoted}
                 refresh={refresh}
-              />
+              />}
             </div>
             <div
               className={`scroll-thin min-h-0 overflow-y-auto lg:-mr-2 lg:pr-2 print:block print:overflow-visible ${pane === "schedule" ? "hidden lg:block" : ""}`}

@@ -41,6 +41,8 @@ class BlockOut(BaseModel):
     category: BlockCategory
     notes: str
     status: BlockStatus
+    linear_issue_id: str = ""
+    linear_identifier: str = ""
 
     model_config = {"from_attributes": True}
 
@@ -55,6 +57,8 @@ class BlockCreate(BaseModel):
     title: str = Field(default="", max_length=200)
     category: BlockCategory = BlockCategory.shallow
     notes: str = ""
+    linear_issue_id: str = Field(default="", max_length=80)
+    linear_identifier: str = Field(default="", max_length=40)
 
     @field_validator("start_utc", "end_utc", mode="after")
     @classmethod
@@ -110,6 +114,9 @@ class InboxItemOut(BaseModel):
     created_at: UtcDatetime
     triaged_at: UtcDatetime | None = None
     promoted_block_id: int | None = None
+    external_provider: str = ""
+    external_id: str = ""
+    external_url: str = ""
 
     model_config = {"from_attributes": True}
 
@@ -213,3 +220,38 @@ class StatsResponse(BaseModel):
     shutdown_days: int
     streak: int
     by_day: list[StatsDay]
+
+
+class LinearStateOut(BaseModel):
+    id: str = ""
+    name: str = ""
+    type: str = ""
+
+
+class LinearIssueOut(BaseModel):
+    id: str
+    identifier: str
+    title: str
+    url: str = ""
+    state: LinearStateOut = Field(default_factory=LinearStateOut)
+    team_id: str = ""
+    children: list["LinearIssueOut"] = Field(default_factory=list)
+
+
+class LinearIssuesResponse(BaseModel):
+    configured: bool
+    issues: list[LinearIssueOut] = Field(default_factory=list)
+    detail: str | None = None
+
+
+class LinearSubIssueCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    parent_id: str = Field(min_length=1, max_length=80)
+    team_id: str = Field(min_length=1, max_length=80)
+
+
+class LinearParentUpdate(BaseModel):
+    parent_id: str = Field(min_length=1, max_length=80)
+
+
+LinearIssueOut.model_rebuild()

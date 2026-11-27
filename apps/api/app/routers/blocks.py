@@ -132,6 +132,8 @@ def create_block(
             title=body.title,
             category=body.category,
             notes=body.notes,
+            linear_issue_id=body.linear_issue_id,
+            linear_identifier=body.linear_identifier,
         )
         session.add(block)
         session.commit()
@@ -192,6 +194,8 @@ def update_block(
             block.start_utc = start
             block.end_utc = end
 
+        old_title = block.title
+        old_status = block.status
         if body.title is not None:
             block.title = body.title
         if body.category is not None:
@@ -210,6 +214,16 @@ def update_block(
                 block.status = body.status
 
         block.updated_at = utc_now()
+        from app.services.sync_run import enqueue_linear_edit
+
+        enqueue_linear_edit(
+            session,
+            user.id,
+            block,
+            old_title=old_title,
+            old_status=old_status,
+            comment=settings.linear_sync_comment,
+        )
         session.add(block)
         session.commit()
         session.refresh(block)

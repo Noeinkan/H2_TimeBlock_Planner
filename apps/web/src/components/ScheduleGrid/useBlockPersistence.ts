@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { api, ApiError, errorMessage } from "../../api/client";
-import type { Block, BlockCategory } from "../../types";
+import type { Block } from "../../types";
 import { londonDateOf, utcFromLondonMinutes } from "../../lib/tz";
 import { useToast } from "../toast/toastContext";
 import { blocksOverlap } from "./overlap";
@@ -67,16 +67,16 @@ export function useBlockPersistence({ date, blocks, onBlocksChange, refresh }: O
   const create = async (
     startMin: number,
     endMin: number,
-    fields: { title?: string; category?: BlockCategory; notes?: string } = {}
+    fields: Partial<Pick<Block, "title" | "category" | "notes" | "linear_issue_id" | "linear_identifier">> = {}
   ): Promise<Block | null> => {
     if (!conflictFree(startMin, endMin)) return null;
     try {
       const created = await api.createBlock({
         date,
         ...times(startMin, endMin),
-        title: fields.title ?? "New block",
-        category: fields.category ?? "shallow",
-        ...(fields.notes ? { notes: fields.notes } : {}),
+        title: "New block",
+        category: "shallow",
+        ...fields,
       });
       upsert(created);
       return created;
@@ -131,6 +131,8 @@ export function useBlockPersistence({ date, blocks, onBlocksChange, refresh }: O
         title: block.title,
         category: block.category,
         notes: block.notes,
+        linear_issue_id: block.linear_issue_id,
+        linear_identifier: block.linear_identifier,
       });
       // New blocks start as planned; every other status is one step from there.
       const restored =

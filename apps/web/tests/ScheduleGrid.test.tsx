@@ -104,6 +104,33 @@ describe("ScheduleGrid", () => {
     });
   });
 
+  it("schedules a Linear issue on the active day with its link intact", async () => {
+    const { api } = await import("../src/api/client");
+    render(<ScheduleGrid date="2026-07-01" blocks={[]} onBlocksChange={vi.fn()} />);
+    const content = screen.getByTestId("schedule-grid").firstElementChild as HTMLElement;
+    vi.spyOn(content, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 20, y: 120, width: 400, height: 600 })
+    );
+
+    fireEvent(window, new CustomEvent("tb-linear-drop", {
+      detail: {
+        issue: { id: "issue-1", identifier: "ENG-2", title: "Plan the release" },
+        clientX: 100,
+        clientY: 200,
+      },
+    }));
+
+    await waitFor(() =>
+      expect(api.createBlock).toHaveBeenCalledWith(expect.objectContaining({
+        date: "2026-07-01",
+        title: "Plan the release",
+        category: "deep",
+        linear_issue_id: "issue-1",
+        linear_identifier: "ENG-2",
+      }))
+    );
+  });
+
   it("renders grid", () => {
     render(
       <ScheduleGrid

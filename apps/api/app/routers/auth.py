@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from sqlmodel import Session, select
 
 from app.auth import (
+    SESSION_COOKIE,
     _client_ip,
     check_rate_limit,
     clear_session_cookie,
@@ -14,7 +15,7 @@ from app.auth import (
 )
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.models import User
+from app.models import SessionRecord, User
 from app.schemas import LoginRequest, PasswordChangeRequest
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -46,8 +47,18 @@ def login(
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(response: Response):
-    clear_session_cookie(response)
+def logout(
+    response: Response,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    session_id: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+):
+    if session_id:
+        record = session.get(SessionRecord, session_id)
+        if record:
+            session.delete(record)
+            session.commit()
+    clear_session_cookie(response, settings)
 
 
 @router.get("/me")

@@ -43,6 +43,8 @@ export interface Block {
   category: BlockCategory;
   notes: string;
   status: BlockStatus;
+  linear_issue_id?: string;
+  linear_identifier?: string;
 }
 
 export interface TopPriority {
@@ -59,6 +61,25 @@ export interface InboxItem {
   created_at: string;
   triaged_at: string | null;
   promoted_block_id: number | null;
+  external_provider?: string;
+  external_id?: string;
+  external_url?: string;
+}
+
+export interface SyncProvider {
+  id: string;
+  label: string;
+  configured: boolean;
+  connected: boolean;
+  mode: "two-way" | "pull";
+}
+
+export interface SyncStatus {
+  last_synced_at: string | null;
+  pull_pending: number;
+  push_pending: number;
+  providers: SyncProvider[];
+  summary?: string[];
 }
 
 export interface DayBundle {
@@ -115,3 +136,29 @@ export interface StatsResponse {
   streak: number;
   by_day: { date: string; planned: number; done: number; shutdown: boolean }[];
 }
+
+export const CATEGORY_COLORS: Record<BlockCategory, string> = {
+  deep: "bg-deep",
+  shallow: "bg-shallow",
+  break: "bg-break",
+  meeting: "bg-meeting",
+  buffer: "bg-buffer",
+};
+
+export interface LinearIssue {
+  id: string;
+  identifier: string;
+  title: string;
+  url: string;
+  state: { id: string; name: string; type: string };
+  team_id: string;
+  children: LinearIssue[];
+}
+
+export interface LinearIssuesResponse {
+  configured: boolean;
+  issues: LinearIssue[];
+  detail?: string | null;
+}
+
+/** Optional button rendered on a toast, used for undo. */

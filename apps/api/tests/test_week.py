@@ -68,6 +68,8 @@ def test_blocks_land_on_their_date_in_start_order(auth_client):
         "category",
         "notes",
         "status",
+        "linear_issue_id",
+        "linear_identifier",
     }
 
 
