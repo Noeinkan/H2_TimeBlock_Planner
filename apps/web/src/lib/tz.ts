@@ -10,6 +10,29 @@ export function addDays(dateStr: string, days: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+/** Monday of the ISO week that contains `dateStr` (calendar date, not a timezone shift). */
+export function startOfIsoWeek(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const sinceMonday = (weekday + 6) % 7;
+  return addDays(dateStr, -sinceMonday);
+}
+
+/**
+ * Dates shown in the schedule. One day, a 3-day window centered on the anchor,
+ * or the Monday–Sunday week that contains it.
+ */
+export function visibleDates(anchor: string, count: number): string[] {
+  if (count >= 7) {
+    const start = startOfIsoWeek(anchor);
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  }
+  if (count === 3) {
+    return [addDays(anchor, -1), anchor, addDays(anchor, 1)];
+  }
+  return [anchor];
+}
+
 export function parseUtc(iso: string): Date {
   return new Date(iso);
 }

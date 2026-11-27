@@ -54,3 +54,9 @@ export const CATEGORY_COLORS: Record<BlockCategory, string> = {
   meeting: "bg-meeting",
   buffer: "bg-buffer",
 };
+
+/** Optional button rendered on a toast, used for undo. */
+export interface ToastAction {
+  label: string;
+  onClick: () => void | Promise<void>;
+}

@@ -17,14 +17,14 @@ export function DateHeader({ date, onDateChange }: DateHeaderProps) {
       <div className="flex rounded-lg border border-stone-300 overflow-hidden text-sm">
         <button
           type="button"
-          className={`px-3 py-1 ${date === today ? "bg-stone-800 text-white" : "bg-white hover:bg-stone-50"}`}
+          className={`min-h-10 px-3 py-2 ${date === today ? "bg-stone-800 text-white" : "bg-white hover:bg-stone-50"}`}
           onClick={() => onDateChange(today)}
         >
           Today
         </button>
         <button
           type="button"
-          className={`px-3 py-1 border-l ${date === tomorrow ? "bg-stone-800 text-white" : "bg-white hover:bg-stone-50"}`}
+          className={`min-h-10 px-3 py-2 border-l ${date === tomorrow ? "bg-stone-800 text-white" : "bg-white hover:bg-stone-50"}`}
           onClick={() => onDateChange(tomorrow)}
         >
           Tomorrow
@@ -34,7 +34,7 @@ export function DateHeader({ date, onDateChange }: DateHeaderProps) {
         type="date"
         value={date}
         onChange={(e) => onDateChange(e.target.value)}
-        className="border border-stone-300 rounded px-2 py-1 text-sm"
+        className="border border-stone-300 rounded px-2 py-2 text-sm min-h-10"
         aria-label="Pick date"
       />
     </div>

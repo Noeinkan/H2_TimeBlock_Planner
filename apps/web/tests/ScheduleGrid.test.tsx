@@ -29,9 +29,9 @@ vi.mock("../src/api/client", () => ({
         status: "planned",
       })
     ),
-    updateBlock: vi.fn().mockImplementation((_id: number, body: Record<string, unknown>) =>
+    updateBlock: vi.fn().mockImplementation((id: number, body: Record<string, unknown>) =>
       Promise.resolve({
-        id: 1,
+        id,
         day_id: 1,
         start_utc: body.start_utc ?? "2026-07-01T08:00:00.000Z",
         end_utc: body.end_utc ?? "2026-07-01T09:30:00.000Z",
@@ -44,6 +44,17 @@ vi.mock("../src/api/client", () => ({
     deleteBlock: vi.fn().mockResolvedValue(undefined),
     redraw: vi.fn(),
     promoteInbox: vi.fn(),
+    getDay: vi.fn().mockImplementation((d: string) =>
+      Promise.resolve({
+        date: d,
+        blocks: [],
+        top_priorities: [],
+        inbox: [],
+        notes: "",
+        grateful: "",
+        shutdown: { done: false, at: null },
+      })
+    ),
   },
   ApiError: class extends Error {
     status = 409;
@@ -61,14 +72,18 @@ const existingBlocks: Block[] = [];
 function firePointer(
   el: Element,
   type: "pointerdown" | "pointerup" | "pointermove",
-  opts: { clientY: number; pointerId: number; pointerType?: string }
+  opts: { clientY: number; clientX?: number; pointerId: number; pointerType?: string }
 ) {
   const ev = new Event(type, { bubbles: true, cancelable: true }) as unknown as {
     clientY: number;
+    clientX: number;
     pointerId: number;
     pointerType: string;
   };
   Object.defineProperty(ev, "clientY", { value: opts.clientY, configurable: true });
+  if (opts.clientX != null) {
+    Object.defineProperty(ev, "clientX", { value: opts.clientX, configurable: true });
+  }
   Object.defineProperty(ev, "pointerId", { value: opts.pointerId, configurable: true });
   Object.defineProperty(ev, "pointerType", {
     value: opts.pointerType ?? "mouse",
@@ -279,38 +294,13 @@ describe("ScheduleGrid", () => {
       'button[aria-label="Delete block"]'
     ) as HTMLButtonElement;
     expect(deleteBtn).toBeTruthy();
+    expect(deleteBtn.className).not.toContain("opacity-0");
     fireEvent.click(deleteBtn);
 
     await waitFor(() => {
       expect(api.deleteBlock).toHaveBeenCalledWith(42);
     });
     expect(onBlocksChange).toHaveBeenCalledWith([], "2026-07-01");
-  });
-
-  it("undo recreates a deleted block", async () => {
-    const { api } = await import("../src/api/client");
-    const onBlocksChange = vi.fn();
-    const block = createdBlock({ id: 42, title: "Focus" });
-    render(
-      <ScheduleGrid
-        date="2026-07-01"
-        blocks={[block]}
-        onBlocksChange={onBlocksChange}
-        onToast={vi.fn()}
-      />
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Delete block" }));
-    await waitFor(() => {
-      expect(api.deleteBlock).toHaveBeenCalledWith(42);
-    });
-    fireEvent.click(screen.getByTestId("undo-delete"));
-    await waitFor(() => {
-      expect(api.createBlock).toHaveBeenCalled();
-    });
-    const body = (api.createBlock as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(body.title).toBe("Focus");
-    expect(body.date).toBe("2026-07-01");
   });
 
   it("resize handles do not trigger the grid's create handler", async () => {
@@ -350,10 +340,145 @@ describe("ScheduleGrid", () => {
     expect(api.createBlock).not.toHaveBeenCalled();
   });
 
-  it("edit modal delete confirm flow removes the block", async () => {
+  it("edit modal deletes immediately and offers undo instead of a confirm step", async () => {
     const { api } = await import("../src/api/client");
     const onBlocksChange = vi.fn();
+    const onToast = vi.fn();
+    const block = createdBlock({ id: 42, title: "Focus" });
+    render(
+      <ScheduleGrid
+        date="2026-07-01"
+        blocks={[block]}
+        onBlocksChange={onBlocksChange}
+        onToast={onToast}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("block-42"));
+    expect(screen.queryByTestId("edit-delete-confirm")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("edit-delete"));
+
+    await waitFor(() => {
+      expect(api.deleteBlock).toHaveBeenCalledWith(42);
+    });
+    expect(onBlocksChange).toHaveBeenCalledWith([], "2026-07-01");
+    const undo = onToast.mock.calls.find((call) => call[2]?.label === "Undo");
+    expect(undo?.[0]).toContain("Focus");
+    await act(async () => {
+      await undo?.[2].onClick();
+    });
+    await waitFor(() => {
+      expect(api.createBlock).toHaveBeenCalled();
+    });
+    const body = (api.createBlock as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0];
+    expect(body.title).toBe("Focus");
+    expect(body.date).toBe("2026-07-01");
+    expect(onBlocksChange).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ title: "Focus" })]),
+      "2026-07-01"
+    );
+  });
+
+  it("does not delete when Backspace is pressed inside the title field", async () => {
+    const { api } = await import("../src/api/client");
     const block = createdBlock({ id: 42 });
+    render(
+      <ScheduleGrid
+        date="2026-07-01"
+        blocks={[block]}
+        onBlocksChange={vi.fn()}
+        onToast={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("block-42"));
+    fireEvent.keyDown(screen.getByTestId("edit-title"), { key: "Backspace" });
+    expect(api.deleteBlock).not.toHaveBeenCalled();
+  });
+
+  it("deletes the selected block when Delete is pressed after the editor closes", async () => {
+    const { api } = await import("../src/api/client");
+    const block = createdBlock({ id: 42 });
+    render(
+      <>
+        <button type="button">Outside</button>
+        <ScheduleGrid
+          date="2026-07-01"
+          blocks={[block]}
+          onBlocksChange={vi.fn()}
+          onToast={vi.fn()}
+        />
+      </>
+    );
+
+    fireEvent.click(screen.getByTestId("block-42"));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Outside" }), { key: "Delete" });
+    expect(api.deleteBlock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByTestId("edit-modal")).not.toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "Backspace" });
+    await waitFor(() => {
+      expect(api.deleteBlock).toHaveBeenCalledWith(42);
+    });
+  });
+
+  it("deletes the selected block when Delete is pressed on it", async () => {
+    const { api } = await import("../src/api/client");
+    const block = createdBlock({ id: 42 });
+    render(
+      <ScheduleGrid
+        date="2026-07-01"
+        blocks={[block]}
+        onBlocksChange={vi.fn()}
+        onToast={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("block-42"));
+    fireEvent.keyDown(screen.getByTestId("block-42"), { key: "Delete" });
+    await waitFor(() => {
+      expect(api.deleteBlock).toHaveBeenCalledWith(42);
+    });
+  });
+
+  it("a press without movement does not patch the block", async () => {
+    const { api } = await import("../src/api/client");
+    const block = createdBlock({ id: 42 });
+    render(
+      <ScheduleGrid
+        date="2026-07-01"
+        blocks={[block]}
+        onBlocksChange={vi.fn()}
+        onToast={vi.fn()}
+      />
+    );
+
+    const grid = screen.getByTestId("schedule-grid");
+    act(() => {
+      firePointer(screen.getByTestId("block-body-42"), "pointerdown", {
+        clientY: 80,
+        pointerId: 1,
+      });
+    });
+    act(() => {
+      firePointer(grid, "pointerup", { clientY: 80, pointerId: 1 });
+    });
+    await waitFor(() => {
+      expect(api.createBlock).not.toHaveBeenCalled();
+    });
+    expect(api.updateBlock).not.toHaveBeenCalled();
+  });
+
+  it("drags a block onto the next day and shows a snapped preview", async () => {
+    const { api } = await import("../src/api/client");
+    const onBlocksChange = vi.fn();
+    const block = createdBlock({
+      id: 42,
+      title: "Deep work",
+      start_utc: "2026-07-01T08:00:00.000Z",
+      end_utc: "2026-07-01T09:00:00.000Z",
+    });
     render(
       <ScheduleGrid
         date="2026-07-01"
@@ -363,14 +488,78 @@ describe("ScheduleGrid", () => {
       />
     );
 
-    fireEvent.click(screen.getByTestId("block-42"));
-    fireEvent.click(screen.getByTestId("edit-delete"));
-    fireEvent.click(screen.getByTestId("edit-delete-confirm"));
+    fireEvent.click(screen.getByTestId("view-3day"));
+    await waitFor(() => {
+      expect(screen.getAllByTestId("day-header")).toHaveLength(3);
+    });
+    const cols = screen.getByTestId("day-columns");
+    vi.spyOn(cols, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 300,
+      height: 800,
+      right: 300,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON() {
+        return {};
+      },
+    } as DOMRect);
+
+    const grid = screen.getByTestId("schedule-grid");
+    act(() => {
+      firePointer(screen.getByTestId("block-body-42"), "pointerdown", {
+        clientY: 120,
+        clientX: 150,
+        pointerId: 1,
+      });
+    });
+    act(() => {
+      firePointer(grid, "pointermove", { clientY: 180, clientX: 250, pointerId: 1 });
+    });
+    const ghost = screen.getByTestId("ghost-block");
+    expect(ghost.textContent).toMatch(/Deep work/);
+    expect(ghost.textContent).toMatch(/\d{2}:\d{2}/);
+
+    act(() => {
+      firePointer(grid, "pointerup", { clientY: 180, clientX: 250, pointerId: 1 });
+    });
 
     await waitFor(() => {
-      expect(api.deleteBlock).toHaveBeenCalledWith(42);
+      expect(api.updateBlock).toHaveBeenCalled();
     });
+    const [id, body] = (api.updateBlock as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(id).toBe(42);
+    expect(body.date).toBe("2026-07-02");
     expect(onBlocksChange).toHaveBeenCalledWith([], "2026-07-01");
+  });
+
+  it("week view lists Monday through Sunday of the anchor week", async () => {
+    const { api } = await import("../src/api/client");
+    render(
+      <ScheduleGrid
+        date="2026-07-01"
+        blocks={[]}
+        onBlocksChange={vi.fn()}
+        onToast={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByTestId("view-week"));
+    const headers = screen.getAllByTestId("day-header");
+    expect(headers).toHaveLength(7);
+    await waitFor(() => {
+      expect(api.getDay).toHaveBeenCalled();
+    });
+    expect(headers.map((el) => el.getAttribute("data-date"))).toEqual([
+      "2026-06-29",
+      "2026-06-30",
+      "2026-07-01",
+      "2026-07-02",
+      "2026-07-03",
+      "2026-07-04",
+      "2026-07-05",
+    ]);
   });
 
   it("moving a block to another day ignores same-day overlap", async () => {

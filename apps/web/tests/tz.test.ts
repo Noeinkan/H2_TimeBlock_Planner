@@ -5,6 +5,8 @@ import {
   minutesFromMidnightLondon,
   minutesOnDay,
   utcFromLondonMinutes,
+  startOfIsoWeek,
+  visibleDates,
 } from "../src/lib/tz";
 
 describe("tz", () => {
@@ -34,5 +36,21 @@ describe("tz", () => {
     const iso = utcFromLondonMinutes("2026-01-15", 9 * 60);
     expect(minutesFromMidnightLondon(iso)).toBe(9 * 60);
     expect(londonDateStr(new Date(iso))).toBe("2026-01-15");
+  });
+
+  it("starts the week on Monday and builds day, 3-day, and week spans", () => {
+    // 2026-07-01 is a Wednesday.
+    expect(startOfIsoWeek("2026-07-01")).toBe("2026-06-29");
+    expect(visibleDates("2026-07-01", 1)).toEqual(["2026-07-01"]);
+    expect(visibleDates("2026-07-01", 3)).toEqual(["2026-06-30", "2026-07-01", "2026-07-02"]);
+    expect(visibleDates("2026-07-01", 7)).toEqual([
+      "2026-06-29",
+      "2026-06-30",
+      "2026-07-01",
+      "2026-07-02",
+      "2026-07-03",
+      "2026-07-04",
+      "2026-07-05",
+    ]);
   });
 });

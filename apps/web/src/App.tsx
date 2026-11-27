@@ -8,6 +8,7 @@ import { SidePanel } from "./components/SidePanel/SidePanel";
 import { useDayBundle } from "./hooks/useDayBundle";
 import { useStats } from "./hooks/useStats";
 import { londonDateStr } from "./lib/tz";
+import type { ToastAction } from "./types";
 
 type Tab = "schedule" | "side";
 
@@ -19,6 +20,7 @@ interface Toast {
   type: ToastKind;
   requestId?: string;
   durationMs: number;
+  action?: ToastAction;
 }
 
 const DEFAULT_TOAST_MS = 4000;
@@ -74,17 +76,17 @@ export default function App() {
   const toastIdRef = useRef(0);
 
   const showToast = useCallback(
-    (msg: string, kind: ToastKind = "info", requestId?: string) => {
+    (msg: string, kind: ToastKind = "info", requestId?: string, action?: ToastAction) => {
       toastIdRef.current += 1;
       const id = toastIdRef.current;
       const isLong =
         kind === "overlap" || kind === "server-error" || kind === "error";
-      const durationMs = isLong ? LONG_TOAST_MS : DEFAULT_TOAST_MS;
+      const durationMs = action ? LONG_TOAST_MS : isLong ? LONG_TOAST_MS : DEFAULT_TOAST_MS;
       if (kind === "server-error") {
         // 5xx — log so we can grep the browser console with the request id.
         console.error(`[server-error ${requestId ?? "no-req-id"}] ${msg}`);
       }
-      setToasts((prev) => [...prev, { id, msg, type: kind, requestId, durationMs }]);
+      setToasts((prev) => [...prev, { id, msg, type: kind, requestId, durationMs, action }]);
     },
     []
   );
@@ -102,7 +104,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+      <div className="min-h-screen flex flex-col overflow-x-hidden">
       <header className="border-b border-stone-200 bg-white px-4 py-3">
         <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
           <DateHeader date={date} onDateChange={setDate} />
@@ -127,11 +129,11 @@ export default function App() {
         </button>
       </div>
 
-      <main className="flex-1 max-w-7xl mx-auto w-full p-4">
+      <main className="flex-1 max-w-7xl mx-auto w-full p-4 min-w-0">
         {loading && bundle?.date !== date && <p className="text-stone-500">Loading day…</p>}
         {error && <p className="text-red-600">{error}</p>}
         {bundle && bundle.date === date && (
-          <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-4 h-full min-w-0">
+          <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)] gap-4 h-full min-w-0">
             <div className={`min-w-0 ${tab === "side" ? "hidden lg:block" : ""}`}>
               <ScheduleGrid
                 date={date}
@@ -142,13 +144,14 @@ export default function App() {
                     return { ...prev, blocks };
                   })
                 }
-                onToast={showToast}
+                onSelectDate={setDate}
+                onToast={(msg, type, action) => showToast(msg, type ?? "info", undefined, action)}
                 promoteInboxId={promoteInboxId}
                 onPromoteDone={() => setPromoteInboxId(null)}
                 refresh={refresh}
               />
             </div>
-            <div className={tab === "schedule" ? "hidden lg:block" : ""}>
+            <div className={`min-w-0 ${tab === "schedule" ? "hidden lg:block" : ""}`}>
               <SidePanel
                 date={date}
                 bundle={bundle}
@@ -198,6 +201,18 @@ function ToastView({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
           <div className="text-[10px] opacity-70 mt-0.5">req {toast.requestId}</div>
         )}
       </div>
+      {toast.action && (
+        <button
+          type="button"
+          onClick={() => {
+            void toast.action?.onClick();
+            onDismiss();
+          }}
+          className="text-xs font-semibold underline underline-offset-2 min-h-10 px-1 whitespace-nowrap"
+        >
+          {toast.action.label}
+        </button>
+      )}
       {isLong && (
         <button
           type="button"
