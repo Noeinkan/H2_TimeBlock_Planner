@@ -37,6 +37,7 @@ export interface ScheduleGridHandle {
   addBlock: () => void;
   /** Turn an inbox item into a block in the next free slot. */
   scheduleInboxItem: (item: InboxItem) => void;
+  scheduleLinearIssue: (issue: LinearIssue) => Promise<void>;
 }
 
 interface ScheduleGridProps {
@@ -96,7 +97,15 @@ export function ScheduleGrid({
     onTooShort: () => toast.show("Block too short — drag at least one slot", { kind: "error" }),
   });
 
-  const placeLinear = (issue: LinearIssue, clientX: number, clientY: number) => {
+  const createLinearBlock = (issue: LinearIssue, start: number, end: number) =>
+    persistence.create(start, end, {
+      title: issue.title.trim().slice(0, 200) || issue.identifier,
+      category: "deep",
+      linear_issue_id: issue.id,
+      linear_identifier: issue.identifier,
+    });
+
+  const placeLinear = async (issue: LinearIssue, clientX: number, clientY: number) => {
     const rect = contentRef.current?.getBoundingClientRect();
     if (!rect) return;
     const slot = slotFromClientPoint({
@@ -104,13 +113,12 @@ export function ScheduleGrid({
       width: rect.width - 56, height: gridHeight, dates: [date], startHour, endHour, pxPerMin,
       durationMin: CLICK_BLOCK_MINUTES,
     });
-    if (!slot) return;
-    void persistence.create(slot.startMin, slot.startMin + CLICK_BLOCK_MINUTES, {
-      title: issue.title.trim().slice(0, 200) || issue.identifier,
-      category: "deep",
-      linear_issue_id: issue.id,
-      linear_identifier: issue.identifier,
-    });
+    if (!slot) {
+      toast.show("Drop the issue on the schedule", { kind: "info" });
+      return;
+    }
+    const block = await createLinearBlock(issue, slot.startMin, slot.startMin + CLICK_BLOCK_MINUTES);
+    if (block) toast.show(`${issue.identifier} scheduled`, { kind: "success" });
   };
   const placeLinearRef = useRef(placeLinear);
   placeLinearRef.current = placeLinear;
@@ -122,7 +130,7 @@ export function ScheduleGrid({
         clientY?: number;
       };
       if (detail?.issue && detail.clientX != null && detail.clientY != null) {
-        placeLinearRef.current(detail.issue, detail.clientX, detail.clientY);
+        void placeLinearRef.current(detail.issue, detail.clientX, detail.clientY);
       }
     };
     window.addEventListener("tb-linear-drop", onDrop);
@@ -152,7 +160,16 @@ export function ScheduleGrid({
     setSelectedBlock(block);
   };
 
-  useImperativeHandle(ref, () => ({ addBlock, scheduleInboxItem }));
+  useImperativeHandle(ref, () => ({
+    addBlock,
+    scheduleInboxItem,
+    scheduleLinearIssue: async (issue) => {
+      const slot = nextFreeSlot();
+      if (!slot) return;
+      const block = await createLinearBlock(issue, slot.start, slot.end);
+      if (block) setSelectedBlock(block);
+    },
+  }));
 
   // Open each day scrolled to where the action is: the current time today,
   // otherwise the first block.

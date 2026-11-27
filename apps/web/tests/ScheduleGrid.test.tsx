@@ -1,6 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act, createEvent } from "@testing-library/react";
 import { ScheduleGrid } from "../src/components/ScheduleGrid/ScheduleGrid";
+import { LinearIssues } from "../src/components/SidePanel/LinearIssues";
+import { createRef } from "react";
+import type { ScheduleGridHandle } from "../src/components/ScheduleGrid/ScheduleGrid";
 import type { Block } from "../src/types";
 
 const createdBlock = (overrides: Partial<Block> = {}): Block => ({
@@ -17,6 +20,7 @@ const createdBlock = (overrides: Partial<Block> = {}): Block => ({
 
 vi.mock("../src/api/client", () => ({
   api: {
+    linearIssues: vi.fn(),
     createBlock: vi.fn().mockImplementation((body: Record<string, unknown>) =>
       Promise.resolve({
         id: 1,
@@ -129,6 +133,42 @@ describe("ScheduleGrid", () => {
         linear_identifier: "ENG-2",
       }))
     );
+  });
+
+  it("schedules from the issue list in the next open slot and opens the editor", async () => {
+    const { api } = await import("../src/api/client");
+    vi.mocked(api.linearIssues).mockResolvedValue({
+      configured: true,
+      issues: [{
+        id: "issue-1",
+        identifier: "ENG-2",
+        title: "Plan the release",
+        url: "https://linear.app/issue/ENG-2",
+        state: { id: "todo", name: "Todo", type: "unstarted" },
+        team_id: "team-1",
+        children: [],
+      }],
+      detail: null,
+    });
+    const grid = createRef<ScheduleGridHandle>();
+    render(<>
+      <LinearIssues onSchedule={async (issue) => { await grid.current?.scheduleLinearIssue(issue); }} />
+      <ScheduleGrid ref={grid} date="2026-07-01" blocks={[createdBlock({ id: 41 })]} onBlocksChange={vi.fn()} />
+    </>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Schedule ENG-2" }));
+
+    expect(await screen.findByRole("dialog", { name: "Edit block" })).toBeInTheDocument();
+    expect(api.createBlock).toHaveBeenCalledTimes(1);
+    expect(api.createBlock).toHaveBeenCalledWith(expect.objectContaining({
+      date: "2026-07-01",
+      start_utc: "2026-07-01T09:30:00.000Z",
+      end_utc: "2026-07-01T10:30:00.000Z",
+      title: "Plan the release",
+      category: "deep",
+      linear_issue_id: "issue-1",
+      linear_identifier: "ENG-2",
+    }));
   });
 
   it("renders grid", () => {

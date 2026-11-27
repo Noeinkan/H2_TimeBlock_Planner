@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { CalendarPlus, GripVertical } from "lucide-react";
 import { api } from "../../api/client";
 import type { LinearIssue, LinearIssuesResponse } from "../../types";
 
@@ -8,9 +9,10 @@ const DRAG_PX = 4;
 
 interface LinearIssuesProps {
   onToast?: (msg: string, type?: "error" | "info") => void;
+  onSchedule?: (issue: LinearIssue) => Promise<void>;
 }
 
-export function LinearIssues({ onToast }: LinearIssuesProps) {
+export function LinearIssues({ onToast, onSchedule }: LinearIssuesProps) {
   const [data, setData] = useState<LinearIssuesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -20,6 +22,7 @@ export function LinearIssues({ onToast }: LinearIssuesProps) {
   const [moveParent, setMoveParent] = useState("");
   const [confirmClose, setConfirmClose] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scheduling, setScheduling] = useState<string | null>(null);
   const [ghost, setGhost] = useState<{ x: number; y: number; issue: LinearIssue } | null>(null);
 
   const reload = async () => {
@@ -43,6 +46,16 @@ export function LinearIssues({ onToast }: LinearIssuesProps) {
   }, []);
 
   const flat = flatten(data?.issues ?? []);
+  const schedule = async (issue: LinearIssue) => {
+    setScheduling(issue.id);
+    try {
+      await onSchedule?.(issue);
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : "Could not schedule the issue", "error");
+    } finally {
+      setScheduling(null);
+    }
+  };
 
   const run = async (action: () => Promise<unknown>, ok: string) => {
     setBusy(true);
@@ -62,8 +75,7 @@ export function LinearIssues({ onToast }: LinearIssuesProps) {
   };
 
   return (
-    <section data-testid="linear-issues">
-      <h3 className="font-serif font-semibold mb-2">Linear</h3>
+    <section className="pb-3" data-testid="linear-issues">
       {loading && <p className="text-sm text-stone-500">Loading Linear…</p>}
       {!loading && data && !data.configured && (
         <p className="text-sm text-stone-600" data-testid="linear-unconfigured">
@@ -79,7 +91,12 @@ export function LinearIssues({ onToast }: LinearIssuesProps) {
         <p className="text-sm text-stone-500">No open issues assigned to you.</p>
       )}
       {!loading && data?.configured && data.issues.length > 0 && (
-        <ul className="space-y-1 max-h-64 overflow-y-auto touch-pan-y">
+        <p className="mb-2 text-xs text-zinc-600">
+          Drag an issue onto the calendar{onSchedule && " or use Schedule to book the next open slot on the selected day"}.
+        </p>
+      )}
+      {!loading && data?.configured && data.issues.length > 0 && (
+        <ul className="scroll-thin max-h-64 space-y-1.5 overflow-y-auto touch-pan-y">
           {data.issues.map((issue) => (
             <IssueNode
               key={issue.id}
@@ -88,6 +105,8 @@ export function LinearIssues({ onToast }: LinearIssuesProps) {
               collapsed={collapsed}
               onToggle={(id) => setCollapsed((prev) => ({ ...prev, [id]: !prev[id] }))}
               onDragGhost={setGhost}
+              onSchedule={onSchedule ? schedule : undefined}
+              scheduling={scheduling}
               busy={busy}
               draftParent={draftParent}
               draftTitle={draftTitle}
@@ -132,11 +151,12 @@ export function LinearIssues({ onToast }: LinearIssuesProps) {
       )}
       {ghost && (
         <div
-          className="fixed z-[70] pointer-events-none rounded bg-stone-900 text-white text-xs px-2 py-1 shadow-lg"
+          className="pointer-events-none fixed z-[70] flex max-w-64 items-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-xs text-white shadow-lg"
           style={{ left: ghost.x + 12, top: ghost.y + 12 }}
           data-testid="linear-drag-ghost"
         >
-          {ghost.issue.identifier}
+          <span className="shrink-0 font-semibold">{ghost.issue.identifier}</span>
+          <span className="truncate">{ghost.issue.title}</span>
         </div>
       )}
     </section>
@@ -161,6 +181,8 @@ function IssueNode({
   collapsed,
   onToggle,
   onDragGhost,
+  onSchedule,
+  scheduling,
   busy,
   draftParent,
   draftTitle,
@@ -183,6 +205,8 @@ function IssueNode({
   collapsed: Record<string, boolean>;
   onToggle: (id: string) => void;
   onDragGhost: (ghost: { x: number; y: number; issue: LinearIssue } | null) => void;
+  onSchedule?: (issue: LinearIssue) => Promise<void>;
+  scheduling: string | null;
   busy: boolean;
   draftParent: string | null;
   draftTitle: string;
@@ -207,7 +231,7 @@ function IssueNode({
   return (
     <li style={{ marginLeft: depth ? 12 : 0 }}>
       <div
-        className="border rounded bg-white px-2 py-1 text-sm touch-pan-y"
+        className="cursor-grab rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-sm touch-pan-y hover:border-indigo-200 active:cursor-grabbing"
         data-testid={`linear-issue-${issue.identifier}`}
         onPointerDown={drag.onPointerDown}
         onPointerMove={drag.onPointerMove}
@@ -215,7 +239,8 @@ function IssueNode({
         onPointerCancel={drag.onPointerCancel}
         onContextMenu={(event) => event.preventDefault()}
       >
-        <div className="flex items-start gap-1">
+        <div className="flex items-start gap-1.5">
+          <GripVertical className="mt-2 h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
           {hasChildren ? (
             <button
               type="button"
@@ -245,8 +270,22 @@ function IssueNode({
                 {issue.state.name}
               </span>
             </div>
-            <div className="truncate">{issue.title}</div>
+            <div className="break-words font-medium text-zinc-900">{issue.title}</div>
           </div>
+          {onSchedule && (
+            <button
+              type="button"
+              className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-indigo-50 px-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+              aria-label={`Schedule ${issue.identifier}`}
+              aria-busy={scheduling === issue.id}
+              disabled={scheduling !== null}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => void onSchedule(issue)}
+            >
+              <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+              {scheduling === issue.id ? "Scheduling…" : "Schedule"}
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap gap-1 mt-1" onPointerDown={(event) => event.stopPropagation()}>
           {issue.team_id && (
@@ -349,6 +388,8 @@ function IssueNode({
               collapsed={collapsed}
               onToggle={onToggle}
               onDragGhost={onDragGhost}
+              onSchedule={onSchedule}
+              scheduling={scheduling}
               busy={busy}
               draftParent={draftParent}
               draftTitle={draftTitle}

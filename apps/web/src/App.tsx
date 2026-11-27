@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarDays, CalendarRange, Keyboard, LogOut, MoreHorizontal, Printer } from "lucide-react";
+import { CalendarDays, CalendarRange, ChevronDown, Keyboard, ListTodo, LogOut, MoreHorizontal, Printer } from "lucide-react";
 import { api, onUnauthorized } from "./api/client";
 import { Login } from "./components/Login";
 import { DateHeader } from "./components/DateHeader";
@@ -12,7 +12,7 @@ import { QUICK_CAPTURE_ID } from "./components/SidePanel/CaptureInbox";
 import { LinearIssues } from "./components/SidePanel/LinearIssues";
 import { SidePanel } from "./components/SidePanel/SidePanel";
 import { SyncControl } from "./components/SyncControl";
-import { useToast, type ToastAction } from "./components/toast/toastContext";
+import { useToast, type ToastAction, type ToastKind } from "./components/toast/toastContext";
 import { LogoMark } from "./components/ui/LogoMark";
 import { Menu } from "./components/ui/Menu";
 import { WeekView } from "./components/Week/WeekView";
@@ -64,7 +64,7 @@ function loadView(): View {
 export default function App() {
   const toast = useToast();
   const showToast = useCallback(
-    (message: string, kind: "error" | "info" = "info", action?: ToastAction) =>
+    (message: string, kind: ToastKind = "info", action?: ToastAction) =>
       toast.show(message, { kind, action }),
     [toast]
   );
@@ -308,9 +308,18 @@ export default function App() {
         {view !== "week" && bundle && (
           <div className="grid h-full gap-4 lg:grid-cols-[minmax(0,1fr)_360px] print:grid-cols-[minmax(0,1fr)_34%] print:gap-3">
             <div className={`min-h-0 flex-col print:block ${pane === "side" ? "hidden lg:flex" : "flex"}`}>
-              <details className="card mb-2 shrink-0 p-2 print:hidden">
-                <summary className="cursor-pointer text-sm">Linear issues</summary>
-                <LinearIssues onToast={showToast} />
+              <details className="card group/linear mb-3 shrink-0 px-3 print:hidden">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-sm font-semibold text-zinc-900 [&::-webkit-details-marker]:hidden">
+                  <ListTodo className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                  Linear issues
+                  <ChevronDown className="ml-auto h-4 w-4 text-zinc-500 group-open/linear:rotate-180" aria-hidden="true" />
+                </summary>
+                <LinearIssues
+                  onToast={showToast}
+                  onSchedule={async (issue) => {
+                    await gridRef.current?.scheduleLinearIssue(issue);
+                  }}
+                />
               </details>
               {view === "calendar" ? (
                 <MultiDayScheduleGrid

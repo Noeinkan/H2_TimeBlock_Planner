@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import type { Block, BlockCategory, InboxItem } from "../../types";
-import type { ToastAction } from "../toast/toastContext";
+import type { ToastAction, ToastKind } from "../toast/toastContext";
 import { CATEGORY_COLORS } from "../../types";
 import {
   minutesFromMidnightLondon,
@@ -34,7 +34,7 @@ interface ScheduleGridProps {
   date: string;
   blocks: Block[];
   onBlocksChange: (blocks: Block[], forDate: string) => void;
-  onToast: (msg: string, type?: "error" | "info", action?: ToastAction) => void;
+  onToast: (msg: string, type?: ToastKind, action?: ToastAction) => void;
   refresh?: () => Promise<void> | void;
   onInboxPromoted?: (itemId: number, block: Block) => void;
   ref?: Ref<ScheduleGridHandle>;
@@ -375,6 +375,12 @@ export function MultiDayScheduleGrid({
     }
   };
 
+  const createLinearBlock = (issue: LinearIssue, start: number, end: number, day: string) =>
+    persistBlock(start, end, undefined, issue.title.trim().slice(0, 200) || issue.identifier, "deep", day, {
+      linear_issue_id: issue.id,
+      linear_identifier: issue.identifier,
+    });
+
   const nextFreeSlot = () => {
     const now = new Date();
     const from = date === londonDateStr(now) ? minutesFromMidnightLondon(now.toISOString()) : 9 * 60;
@@ -395,6 +401,12 @@ export function MultiDayScheduleGrid({
       if (!slot) return;
       const block = await promote(item, slot.start, slot.end);
       if (block) openEdit(block);
+    },
+    scheduleLinearIssue: async (issue) => {
+      const slot = nextFreeSlot();
+      if (!slot) return;
+      const block = await createLinearBlock(issue, slot.start, slot.end, date);
+      if (block && dateRef.current === date) openEdit(block);
     },
   }));
   openEditRef.current = openEdit;
@@ -511,10 +523,10 @@ export function MultiDayScheduleGrid({
     };
   }, [date, datesKey, dates]);
 
-  const placeLinearRef = useRef<(issue: LinearIssue, clientX: number, clientY: number) => void>(
-    () => {}
+  const placeLinearRef = useRef<(issue: LinearIssue, clientX: number, clientY: number) => Promise<void>>(
+    async () => {}
   );
-  placeLinearRef.current = (issue, clientX, clientY) => {
+  placeLinearRef.current = async (issue, clientX, clientY) => {
     const cols = columnsRef.current;
     if (!cols) return;
     const rect = cols.getBoundingClientRect();
@@ -534,11 +546,8 @@ export function MultiDayScheduleGrid({
       onToast("Drop the issue on the schedule", "info");
       return;
     }
-    const title = issue.title.trim().slice(0, 200) || issue.identifier;
-    void persistBlock(slot.startMin, slot.startMin + 60, undefined, title, "deep", slot.date, {
-      linear_issue_id: issue.id,
-      linear_identifier: issue.identifier,
-    });
+    const block = await createLinearBlock(issue, slot.startMin, slot.startMin + 60, slot.date);
+    if (block) onToast(`${issue.identifier} scheduled`, "success");
   };
 
   useEffect(() => {
@@ -549,7 +558,7 @@ export function MultiDayScheduleGrid({
         clientY?: number;
       };
       if (!detail?.issue || detail.clientX == null || detail.clientY == null) return;
-      placeLinearRef.current(detail.issue, detail.clientX, detail.clientY);
+      void placeLinearRef.current(detail.issue, detail.clientX, detail.clientY);
     };
     window.addEventListener("tb-linear-drop", onDrop);
     return () => window.removeEventListener("tb-linear-drop", onDrop);
