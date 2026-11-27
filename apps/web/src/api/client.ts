@@ -123,4 +123,9 @@ export const api = {
     request<import("../types").LinearIssue>(`/api/linear/issues/${issueId}/close`, {
       method: "POST",
     }),
+  syncStatus: () => request<import("../types").SyncStatus>("/api/sync/status"),
+  syncPull: () =>
+    request<import("../types").SyncStatus>("/api/sync/pull", { method: "POST" }),
+  syncPush: () =>
+    request<import("../types").SyncStatus>("/api/sync/push", { method: "POST" }),
 };

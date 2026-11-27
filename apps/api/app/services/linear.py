@@ -205,6 +205,59 @@ def nest_issues(raw_nodes: list[dict]) -> list[dict]:
     return roots
 
 
+UPDATED_QUERY = f"""
+query UpdatedAssigned($since: DateTimeOrDuration!) {{
+  viewer {{
+    assignedIssues(
+      first: 50
+      filter: {{ updatedAt: {{ gt: $since }} }}
+    ) {{
+      nodes {{
+        {_ISSUE_FIELDS}
+        updatedAt
+        parent {{ id identifier title url }}
+      }}
+    }}
+  }}
+}}
+"""
+
+
+def fetch_updated_assigned(since_iso: str, settings: Settings | None = None) -> list[dict]:
+    """Assigned issues updated after ``since_iso``, including completed ones."""
+    data = graphql(UPDATED_QUERY, {"since": since_iso}, settings=settings)
+    nodes = (
+        ((data.get("viewer") or {}).get("assignedIssues") or {}).get("nodes") or []
+    )
+    return [node for node in nodes if isinstance(node, dict)]
+
+
+def comment_on_issue(issue_id: str, body: str, settings: Settings | None = None) -> None:
+    data = graphql(
+        """
+        mutation Comment($input: CommentCreateInput!) {
+          commentCreate(input: $input) { success }
+        }
+        """,
+        {"input": {"issueId": issue_id, "body": body}},
+        settings=settings,
+    )
+    payload = data.get("commentCreate") or {}
+    if not payload.get("success"):
+        raise LinearAPIError("Linear did not add the comment")
+
+
+def update_issue_title(issue_id: str, title: str, settings: Settings | None = None) -> None:
+    data = graphql(
+        UPDATE_MUTATION,
+        {"id": issue_id, "input": {"title": title}},
+        settings=settings,
+    )
+    payload = data.get("issueUpdate") or {}
+    if not payload.get("success"):
+        raise LinearAPIError("Linear did not update the title")
+
+
 def fetch_assigned_tree(settings: Settings | None = None) -> list[dict]:
     data = graphql(ASSIGNED_QUERY, settings=settings)
     nodes = (
@@ -237,10 +290,14 @@ def move_subissue(issue_id: str, parent_id: str, settings: Settings | None = Non
     return payload["issue"]
 
 
-def _completed_state_id(states: list[dict]) -> str | None:
+def _completed_state_id(states: list[dict], preferred_name: str = "Done") -> str | None:
     completed = [state for state in states if (state or {}).get("type") == "completed"]
     if not completed:
         return None
+    wanted = (preferred_name or "Done").strip().lower()
+    for state in completed:
+        if (state.get("name") or "").strip().lower() == wanted:
+            return state.get("id")
     for state in completed:
         if (state.get("name") or "").strip().lower() == "done":
             return state.get("id")
@@ -251,7 +308,8 @@ def close_issue(issue_id: str, settings: Settings | None = None) -> dict:
     data = graphql(STATES_QUERY, {"id": issue_id}, settings=settings)
     issue = data.get("issue") or {}
     states = ((issue.get("team") or {}).get("states") or {}).get("nodes") or []
-    state_id = _completed_state_id(states)
+    preferred = settings.linear_done_state if settings else "Done"
+    state_id = _completed_state_id(states, preferred)
     if not state_id:
         raise LinearAPIError("This team has no completed state")
     updated = graphql(

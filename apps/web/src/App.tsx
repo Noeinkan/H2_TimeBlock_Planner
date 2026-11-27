@@ -3,6 +3,7 @@ import { api, onUnauthorized } from "./api/client";
 import { Login } from "./components/Login";
 import { DateHeader } from "./components/DateHeader";
 import { MetricsBar } from "./components/MetricsBar";
+import { SyncControl } from "./components/SyncControl";
 import { ScheduleGrid } from "./components/ScheduleGrid/ScheduleGrid";
 import { LinearIssues } from "./components/SidePanel/LinearIssues";
 import { SidePanel } from "./components/SidePanel/SidePanel";
@@ -110,6 +111,10 @@ export default function App() {
         <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
           <DateHeader date={date} onDateChange={setDate} />
           <MetricsBar stats={stats} date={date} />
+          <SyncControl
+            onToast={(msg, type) => showToast(msg, type ?? "info")}
+            onSynced={() => void refresh()}
+          />
         </div>
       </header>
 

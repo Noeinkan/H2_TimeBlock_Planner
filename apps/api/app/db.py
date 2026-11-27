@@ -45,31 +45,47 @@ def init_db(engine=None) -> None:
     eng = engine or get_engine()
     SQLModel.metadata.create_all(eng)
     _ensure_block_linear_columns(eng)
+    _ensure_inbox_external_columns(eng)
     _ensure_admin(eng)
 
 
-def _ensure_block_linear_columns(engine) -> None:
-    """Add Linear link columns on databases created before they existed.
-
-    create_all does not alter an existing SQLite table.
-    """
-    if not inspect(engine).has_table("block"):
+def _add_missing_columns(engine, table: str, columns: list[tuple[str, str]]) -> None:
+    """ALTER TABLE for columns create_all will not add to an existing SQLite table."""
+    if not inspect(engine).has_table(table):
         return
-    present = {col["name"] for col in inspect(engine).get_columns("block")}
-    statements = []
-    if "linear_issue_id" not in present:
-        statements.append(
-            "ALTER TABLE block ADD COLUMN linear_issue_id VARCHAR NOT NULL DEFAULT ''"
-        )
-    if "linear_identifier" not in present:
-        statements.append(
-            "ALTER TABLE block ADD COLUMN linear_identifier VARCHAR NOT NULL DEFAULT ''"
-        )
-    if not statements:
+    present = {col["name"] for col in inspect(engine).get_columns(table)}
+    missing = [(name, ddl) for name, ddl in columns if name not in present]
+    if not missing:
         return
     with engine.begin() as conn:
-        for statement in statements:
-            conn.execute(text(statement))
+        for name, ddl in missing:
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+
+
+def _ensure_block_linear_columns(engine) -> None:
+    """Add Linear link and dirty columns on databases created before they existed."""
+    _add_missing_columns(
+        engine,
+        "block",
+        [
+            ("linear_issue_id", "VARCHAR NOT NULL DEFAULT ''"),
+            ("linear_identifier", "VARCHAR NOT NULL DEFAULT ''"),
+            ("linear_dirty", "INTEGER NOT NULL DEFAULT 0"),
+            ("linear_remote_updated_at", "VARCHAR NOT NULL DEFAULT ''"),
+        ],
+    )
+
+
+def _ensure_inbox_external_columns(engine) -> None:
+    _add_missing_columns(
+        engine,
+        "captureinboxitem",
+        [
+            ("external_provider", "VARCHAR NOT NULL DEFAULT ''"),
+            ("external_id", "VARCHAR NOT NULL DEFAULT ''"),
+            ("external_url", "VARCHAR NOT NULL DEFAULT ''"),
+        ],
+    )
 
 
 def _ensure_admin(engine) -> None:

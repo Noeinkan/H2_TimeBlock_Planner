@@ -84,8 +84,56 @@ class CaptureInboxItem(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_utcnow)
     triaged_at: Optional[datetime] = None
     promoted_block_id: Optional[int] = Field(default=None, foreign_key="block.id")
+    external_provider: str = ""
+    external_id: str = ""
+    external_url: str = ""
 
     day: Optional[Day] = Relationship(back_populates="inbox_items")
+
+
+class SyncCursor(SQLModel, table=True):
+    __tablename__ = "sync_cursor"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    provider: str = Field(index=True)
+    cursor: str = ""
+    last_synced_at: Optional[datetime] = None
+
+
+class SyncAccount(SQLModel, table=True):
+    """OAuth refresh token for Gmail or Outlook. Server-side only."""
+
+    __tablename__ = "sync_account"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    provider: str = Field(index=True)
+    refresh_token: str = ""
+    account_email: str = ""
+    connected_at: Optional[datetime] = None
+
+
+class SyncOAuthState(SQLModel, table=True):
+    __tablename__ = "sync_oauth_state"
+
+    state: str = Field(primary_key=True)
+    user_id: int = Field(index=True)
+    provider: str
+    expires_at: datetime
+
+
+class SyncOutbox(SQLModel, table=True):
+    __tablename__ = "sync_outbox"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    provider: str = "linear"
+    op: str
+    external_id: str = ""
+    block_id: Optional[int] = None
+    payload: str = "{}"
+    created_at: datetime = Field(default_factory=_utcnow)
 
 
 class Block(SQLModel, table=True):
@@ -101,6 +149,9 @@ class Block(SQLModel, table=True):
     # Empty when the block is not linked to a Linear issue.
     linear_issue_id: str = ""
     linear_identifier: str = ""
+    # True when a linked edit still needs to be pushed to Linear.
+    linear_dirty: bool = False
+    linear_remote_updated_at: str = ""
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)
 

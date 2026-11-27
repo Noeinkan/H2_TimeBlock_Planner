@@ -21,6 +21,19 @@ class Settings(BaseSettings):
     min_block_seconds: int = 300
     # Personal API key. Stays on the server; never sent to the browser.
     linear_api_key: str = ""
+    # Workflow state name used when Push closes a linked issue. Falls back to
+    # the team's first completed state when this name is missing.
+    linear_done_state: str = "Done"
+    linear_sync_comment: bool = True
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = ""
+    gmail_sync_query: str = "is:starred"
+    ms_client_id: str = ""
+    ms_client_secret: str = ""
+    ms_tenant: str = "common"
+    ms_redirect_uri: str = ""
+    outlook_sync_filter: str = "flagged"
 
 
 @lru_cache

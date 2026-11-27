@@ -46,7 +46,15 @@ export function CaptureInbox({ date, items, onChange, onDragStart, onDragEnd }: 
               onDragStart={() => onDragStart(i.id)}
               onDragEnd={() => onDragEnd?.()}
             >
-              <span className="flex-1">{i.text}</span>
+              <span className="flex-1">
+                {i.external_url ? (
+                  <a href={i.external_url} target="_blank" rel="noreferrer" className="underline">
+                    {i.text}
+                  </a>
+                ) : (
+                  i.text
+                )}
+              </span>
               <button
                 type="button"
                 className="text-xs text-stone-500 hover:text-stone-800"

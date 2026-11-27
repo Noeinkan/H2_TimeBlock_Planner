@@ -1,17 +1,20 @@
 # Roadmap
 
-Planned work for the time-block planner, in priority order. The current app already plans a day or week, drags and resizes blocks, and links a block to a Linear issue. Items below are not built yet.
+Planned work for the time-block planner, in priority order. The current app already plans a day or week, drags and resizes blocks, and links a block to a Linear issue. A basic Pull/Push sync is in the header (Linear both ways, Gmail and Outlook pull only, last-write-wins). Items below are not built yet, except where noted.
 
-## 1. Two-way Linear sync
+## 1. Two-way Linear sync — basic version shipped
 
-Finishing a block updates the linked Linear issue, and changes in Linear come back into the planner.
+Pull and Push sync assigned issues and send block completions and title edits back to Linear. Conflicts keep the newer local edit and say so in the summary.
 
-- Marking a linked block done closes the issue, or adds a comment, using the same server-side `LINEAR_API_KEY` (the key stays off the browser).
-- Title, state, and parent changes in Linear update the linked block or the issue list.
-- Sync is explicit or clearly indicated, so a Linear outage does not block planning.
-- Builds on the existing issue list, drag-to-create link, and manual sub-issue, move, and close actions.
+Still open:
+
+- A scheduled sync, instead of only when you press Pull or Push.
+- A review screen when both sides changed, instead of last-write-wins.
+- Parent moves in Linear updating every linked block, not only the title and closed state.
 
 ## 2. Google Calendar overlay
+
+Not the same as the Gmail pull already in Sync. That only copies starred mail into the inbox.
 
 Meetings from Google Calendar show on the schedule as fixed, read-only blocks so you can plan around them.
 

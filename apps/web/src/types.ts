@@ -28,6 +28,25 @@ export interface InboxItem {
   created_at: string;
   triaged_at: string | null;
   promoted_block_id: number | null;
+  external_provider?: string;
+  external_id?: string;
+  external_url?: string;
+}
+
+export interface SyncProvider {
+  id: string;
+  label: string;
+  configured: boolean;
+  connected: boolean;
+  mode: "two-way" | "pull";
+}
+
+export interface SyncStatus {
+  last_synced_at: string | null;
+  pull_pending: number;
+  push_pending: number;
+  providers: SyncProvider[];
+  summary?: string[];
 }
 
 export interface DayBundle {

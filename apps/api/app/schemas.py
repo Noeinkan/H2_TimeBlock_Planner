@@ -107,6 +107,9 @@ class InboxItemOut(BaseModel):
     created_at: datetime
     triaged_at: Optional[datetime] = None
     promoted_block_id: Optional[int] = None
+    external_provider: str = ""
+    external_id: str = ""
+    external_url: str = ""
 
     model_config = {"from_attributes": True}
 
