@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import RedirectResponse
 
 from app.auth import get_current_user
 from app.config import Settings, get_settings
@@ -15,6 +16,7 @@ from app.services.linear import (
     close_issue,
     create_subissue,
     fetch_assigned_tree,
+    fetch_issue_url,
     move_subissue,
 )
 
@@ -69,6 +71,21 @@ def add_subissue(
             "children": [],
         }
     )
+
+
+@router.get("/issues/{issue_id}/open", response_class=RedirectResponse)
+def open_issue(
+    issue_id: str,
+    _: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+):
+    try:
+        url = fetch_issue_url(issue_id, settings)
+    except (LinearNotConfigured, LinearAPIError) as exc:
+        raise _failure(exc) from exc
+    if not url:
+        raise HTTPException(status_code=404, detail="Linear issue link unavailable")
+    return RedirectResponse(url, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/issues/{issue_id}/parent", response_model=LinearIssueOut)

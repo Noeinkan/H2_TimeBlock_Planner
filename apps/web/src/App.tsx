@@ -72,6 +72,7 @@ export default function App() {
   const [date, setDate] = useState(londonDateStr());
   const [view, setView] = useState<View>(loadView);
   const [pane, setPane] = useState<Pane>(() => (window.location.hash === "#side" ? "side" : "schedule"));
+  const [linearOpen, setLinearOpen] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const gridRef = useRef<ScheduleGridHandle>(null);
   const today = londonDateStr();
@@ -212,7 +213,7 @@ export default function App() {
   return (
     <div className="flex h-dvh flex-col print:block print:h-auto">
       <header className="z-30 border-b border-zinc-200/80 bg-white/90 backdrop-blur print:hidden">
-        <div className="mx-auto flex max-w-[1440px] items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-6">
+        <div className="mx-auto flex max-w-[1680px] items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-6">
           <div className="flex shrink-0 items-center gap-2 sm:border-r sm:border-zinc-200 sm:pr-4">
             <LogoMark className="h-7 w-7" />
             <span className="hidden text-sm font-semibold tracking-tight text-zinc-900 md:inline">TimeBlock</span>
@@ -275,7 +276,7 @@ export default function App() {
             </div>
           )}
         </div>
-        <div className="mx-auto max-w-[1440px] px-3 pb-2 sm:px-6">
+        <div className="mx-auto max-w-[1680px] px-3 pb-2 sm:px-6">
           <SyncControl onToast={showToast} onSynced={() => {
             void refresh();
             void week.refresh();
@@ -285,7 +286,7 @@ export default function App() {
       </header>
       <OfflineBanner />
 
-      <main className="mx-auto min-h-0 w-full max-w-[1440px] flex-1 p-3 sm:p-4 lg:px-6 print:max-w-none print:p-0">
+      <main className="mx-auto min-h-0 w-full max-w-[1680px] flex-1 p-3 sm:p-4 lg:px-6 print:max-w-none print:p-0">
         <div className="mb-3 hidden items-baseline justify-between border-b border-zinc-300 pb-2 print:flex">
           <h1 className="text-xl font-semibold">
             {view === "week" ? `Week of ${formatWeekRange(weekStart)}` : formatLongDate(date, "")}
@@ -306,21 +307,33 @@ export default function App() {
         {view !== "week" && !bundle && error && <LoadError message={error} onRetry={() => refresh()} />}
         {view !== "week" && !bundle && !error && <DaySkeleton />}
         {view !== "week" && bundle && (
-          <div className="grid h-full gap-4 lg:grid-cols-[minmax(0,1fr)_360px] print:grid-cols-[minmax(0,1fr)_34%] print:gap-3">
-            <div className={`min-h-0 flex-col print:block ${pane === "side" ? "hidden lg:flex" : "flex"}`}>
-              <details className="card group/linear mb-3 shrink-0 px-3 print:hidden">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-sm font-semibold text-zinc-900 [&::-webkit-details-marker]:hidden">
+          <div className={`grid h-full gap-3 lg:grid-cols-[minmax(16rem,22%)_minmax(0,1fr)_minmax(15rem,22%)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4 print:grid-cols-[minmax(0,1fr)_34%] print:grid-rows-none print:gap-3 ${pane === "schedule" ? "grid-rows-[auto_minmax(0,1fr)]" : ""}`}>
+            <aside aria-label="Linear issues" className={`card min-h-0 min-w-0 flex-col lg:flex print:hidden ${pane === "side" ? "hidden" : "flex"}`}>
+              <h2 className="hidden min-h-12 shrink-0 items-center gap-2 border-b border-zinc-100 px-3 text-sm font-semibold text-zinc-900 lg:flex">
+                <ListTodo className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                Linear issues
+              </h2>
+              <button
+                type="button"
+                className="flex min-h-11 w-full shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-zinc-900 lg:hidden"
+                aria-expanded={linearOpen}
+                aria-controls="linear-issue-list"
+                onClick={() => setLinearOpen((open) => !open)}
+              >
                   <ListTodo className="h-4 w-4 text-indigo-600" aria-hidden="true" />
                   Linear issues
-                  <ChevronDown className="ml-auto h-4 w-4 text-zinc-500 group-open/linear:rotate-180" aria-hidden="true" />
-                </summary>
+                  <ChevronDown className={`ml-auto h-4 w-4 text-zinc-500 ${linearOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+              </button>
+              <div id="linear-issue-list" className={`max-h-[42dvh] min-h-0 flex-1 flex-col px-3 lg:flex lg:max-h-none ${linearOpen ? "flex" : "hidden"}`}>
                 <LinearIssues
                   onToast={showToast}
                   onSchedule={async (issue) => {
                     await gridRef.current?.scheduleLinearIssue(issue);
                   }}
                 />
-              </details>
+              </div>
+            </aside>
+            <div className={`min-h-0 min-w-0 flex-col print:block ${pane === "side" ? "hidden lg:flex" : "flex"}`}>
               {view === "calendar" ? (
                 <MultiDayScheduleGrid
                   ref={gridRef}

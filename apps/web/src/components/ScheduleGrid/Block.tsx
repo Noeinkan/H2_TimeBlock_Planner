@@ -3,6 +3,7 @@ import type { Block, BlockCategory } from "../../types";
 import { CATEGORY_LABELS, STATUS_LABELS } from "../../types";
 import { CATEGORY_STYLES } from "../../lib/categoryStyles";
 import { formatTimeLondon } from "../../lib/tz";
+import { LinearBlockLink } from "./LinearBlockLink";
 
 interface BlockProps {
   block: Block;
@@ -56,6 +57,7 @@ export function BlockCard({
   const time = `${formatTimeLondon(block.start_utc)}–${formatTimeLondon(block.end_utc)}`;
   const StatusIcon = block.status in STATUS_ICON ? STATUS_ICON[block.status as keyof typeof STATUS_ICON] : null;
   const title = block.title || "Untitled";
+  const hasLinearLink = Boolean(block.linear_issue_id || block.linear_identifier);
   const overlaps = lanes > 1;
   const offset = (edge: "left" | "right", fraction: number) =>
     `calc(var(--block-${edge}) + (100% - var(--block-left) - var(--block-right)) * ${fraction} + 1px)`;
@@ -117,7 +119,7 @@ export function BlockCard({
       <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${style.accent}`} />
 
       <div
-        className={`h-full cursor-grab active:cursor-grabbing ${overlaps ? "pl-1.5 pr-1" : "pl-2.5 pr-7"} ${tiny ? "py-0" : oneLine ? "py-1" : "py-1.5"}`}
+        className={`h-full cursor-grab active:cursor-grabbing ${overlaps ? "pl-1.5" : "pl-2.5"} ${oneLine && hasLinearLink ? "pr-12" : overlaps ? "pr-1" : "pr-7"} ${tiny ? "py-0" : oneLine ? "py-1" : "py-1.5"}`}
         data-testid={`block-body-${block.id}`}
         onPointerDown={onPointerDownBody}
       >
@@ -153,18 +155,11 @@ export function BlockCard({
         )}
       </div>
 
-      {block.linear_identifier && (
-        <a
-          className="absolute bottom-2 right-2 z-10 rounded bg-white/90 px-1 text-[10px] font-medium text-indigo-700 underline"
-          href={`https://linear.app/issue/${encodeURIComponent(block.linear_identifier)}`}
-          target="_blank"
-          rel="noreferrer"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {block.linear_identifier}
-        </a>
-      )}
+      <LinearBlockLink
+        block={block}
+        compact
+        className={`absolute z-10 justify-center bg-white/90 ${oneLine ? "right-6 top-1/2 h-4 w-5 -translate-y-1/2" : "bottom-2 right-2 h-6 w-6"}`}
+      />
 
       <button
         type="button"

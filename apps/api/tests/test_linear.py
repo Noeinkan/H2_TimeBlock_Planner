@@ -67,6 +67,26 @@ def test_issues_when_key_missing(auth_client, monkeypatch):
     assert "LINEAR_API_KEY" in body["detail"]
 
 
+def test_open_issue_redirects_to_current_linear_url(auth_client, monkeypatch):
+    url = "https://linear.app/workspace/issue/ENG-2/current-title"
+
+    def fake_graphql(query, variables, settings):
+        assert "issue(id: $id) { url }" in query
+        assert variables == {"id": "issue-1"}
+        return {"issue": {"url": url}}
+
+    monkeypatch.setattr("app.services.linear.graphql", fake_graphql)
+    response = auth_client.get("/api/linear/issues/issue-1/open", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == url
+    assert response.headers["cache-control"] == "no-store"
+
+    url = "https://linear.app.example.org/issue/ENG-2"
+    response = auth_client.get("/api/linear/issues/issue-1/open", follow_redirects=False)
+    assert response.status_code == 404
+    assert "location" not in response.headers
+
+
 def test_issues_lists_assigned_work(auth_client, monkeypatch):
     monkeypatch.setenv("LINEAR_API_KEY", "lin_api_test")
     reset_settings_cache()

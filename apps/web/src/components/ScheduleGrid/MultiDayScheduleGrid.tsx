@@ -13,6 +13,7 @@ import {
 import { api, ApiError, errorMessage } from "../../api/client";
 import { INBOX_DRAG_TYPE, type InboxDragPayload } from "../SidePanel/inboxDrag";
 import { BlockCard, GhostBlock } from "./Block";
+import { LinearBlockLink } from "./LinearBlockLink";
 import { findFreeSlot } from "./freeSlot";
 import { blocksOverlap, layoutBlocks } from "./overlap";
 import { slotFromClientPoint } from "./linearDrop";
@@ -972,19 +973,7 @@ export function MultiDayScheduleGrid({
                   data-testid="edit-title"
                 />
               </label>
-              {selected.linear_identifier && (
-                <p className="text-sm text-stone-600">
-                  Linked to{" "}
-                  <a
-                    className="underline"
-                    href={`https://linear.app/issue/${selected.linear_identifier}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {selected.linear_identifier}
-                  </a>
-                </p>
-              )}
+              <LinearBlockLink block={selected} className="min-h-8 text-sm font-medium" />
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block text-sm">

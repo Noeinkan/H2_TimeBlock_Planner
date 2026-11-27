@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarPlus, GripVertical } from "lucide-react";
+import { CalendarPlus, ExternalLink, GripVertical } from "lucide-react";
 import { api } from "../../api/client";
 import type { LinearIssue, LinearIssuesResponse } from "../../types";
 
@@ -75,7 +75,7 @@ export function LinearIssues({ onToast, onSchedule }: LinearIssuesProps) {
   };
 
   return (
-    <section className="pb-3" data-testid="linear-issues">
+    <section className="flex min-h-0 flex-1 flex-col py-3" data-testid="linear-issues">
       {loading && <p className="text-sm text-stone-500">Loading Linear…</p>}
       {!loading && data && !data.configured && (
         <p className="text-sm text-stone-600" data-testid="linear-unconfigured">
@@ -96,7 +96,7 @@ export function LinearIssues({ onToast, onSchedule }: LinearIssuesProps) {
         </p>
       )}
       {!loading && data?.configured && data.issues.length > 0 && (
-        <ul className="scroll-thin max-h-64 space-y-1.5 overflow-y-auto touch-pan-y">
+        <ul className="scroll-thin min-h-0 space-y-2 overflow-y-auto overscroll-contain touch-pan-y">
           {data.issues.map((issue) => (
             <IssueNode
               key={issue.id}
@@ -261,10 +261,12 @@ function IssueNode({
                 href={issue.url || `https://linear.app/issue/${issue.identifier}`}
                 target="_blank"
                 rel="noreferrer"
-                className="font-medium text-stone-800 underline"
+                className="inline-flex shrink-0 items-center gap-1 font-medium text-indigo-700 hover:underline"
+                title="Open in Linear"
                 onPointerDown={(event) => event.stopPropagation()}
               >
                 {issue.identifier}
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
               </a>
               <span className="text-[10px] uppercase tracking-wide text-stone-500">
                 {issue.state.name}
@@ -272,6 +274,8 @@ function IssueNode({
             </div>
             <div className="break-words font-medium text-zinc-900">{issue.title}</div>
           </div>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1" onPointerDown={(event) => event.stopPropagation()}>
           {onSchedule && (
             <button
               type="button"
@@ -286,8 +290,6 @@ function IssueNode({
               {scheduling === issue.id ? "Scheduling…" : "Schedule"}
             </button>
           )}
-        </div>
-        <div className="flex flex-wrap gap-1 mt-1" onPointerDown={(event) => event.stopPropagation()}>
           {issue.team_id && (
             <button
               type="button"

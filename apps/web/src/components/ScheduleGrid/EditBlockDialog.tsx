@@ -12,6 +12,7 @@ import { formatDuration } from "../../lib/blocks";
 import { CATEGORY_STYLES } from "../../lib/categoryStyles";
 import { londonDateOf, minutesFromMidnightLondon, utcFromLondonMinutes } from "../../lib/tz";
 import { Dialog } from "../ui/Dialog";
+import { LinearBlockLink } from "./LinearBlockLink";
 import { blocksOverlap } from "./overlap";
 import { minutesToTimeInput, timeInputToMinutes } from "./timeInput";
 
@@ -155,6 +156,7 @@ export function EditBlockDialog({ block, blocks, onClose, onSaved, onDelete }: E
           if (valid && !saving) save();
         }}
       >
+        <LinearBlockLink block={block} className="min-h-8 text-sm font-medium" />
         <div>
           <label className="field-label" htmlFor="edit-block-title">
             Title

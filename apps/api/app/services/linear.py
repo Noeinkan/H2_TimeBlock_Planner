@@ -83,6 +83,12 @@ query IssueTeamStates($id: String!) {
 }
 """
 
+ISSUE_LINK_QUERY = """
+query IssueLink($id: String!) {
+  issue(id: $id) { url }
+}
+"""
+
 
 class LinearNotConfigured(Exception):
     """LINEAR_API_KEY is empty. The planner should keep working."""
@@ -264,6 +270,14 @@ def fetch_assigned_tree(settings: Settings | None = None) -> list[dict]:
         ((data.get("viewer") or {}).get("assignedIssues") or {}).get("nodes") or []
     )
     return nest_issues([node for node in nodes if isinstance(node, dict)])
+
+
+def fetch_issue_url(issue_id: str, settings: Settings | None = None) -> str | None:
+    data = graphql(ISSUE_LINK_QUERY, {"id": issue_id}, settings=settings)
+    url = (data.get("issue") or {}).get("url")
+    if isinstance(url, str) and url.startswith("https://linear.app/"):
+        return url
+    return None
 
 
 def create_subissue(

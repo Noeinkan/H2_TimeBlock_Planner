@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act, createEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, createEvent, within } from "@testing-library/react";
 import { ScheduleGrid } from "../src/components/ScheduleGrid/ScheduleGrid";
 import { LinearIssues } from "../src/components/SidePanel/LinearIssues";
 import { createRef } from "react";
@@ -31,6 +31,8 @@ vi.mock("../src/api/client", () => ({
         category: body.category ?? "shallow",
         notes: (body.notes as string) ?? "",
         status: "planned",
+        linear_issue_id: body.linear_issue_id,
+        linear_identifier: body.linear_identifier,
       })
     ),
     updateBlock: vi.fn().mockImplementation((_id: number, body: Record<string, unknown>) =>
@@ -158,7 +160,10 @@ describe("ScheduleGrid", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Schedule ENG-2" }));
 
-    expect(await screen.findByRole("dialog", { name: "Edit block" })).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "Edit block" });
+    expect(within(dialog).getByRole("link", { name: "Open ENG-2 in Linear" })).toHaveAttribute(
+      "href", "/api/linear/issues/issue-1/open"
+    );
     expect(api.createBlock).toHaveBeenCalledTimes(1);
     expect(api.createBlock).toHaveBeenCalledWith(expect.objectContaining({
       date: "2026-07-01",
