@@ -13,8 +13,8 @@ async def lifespan(app: FastAPI):
     yield
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="H2 TimeBlock Planner API", lifespan=lifespan)
+def create_app(*, lifespan_context=lifespan) -> FastAPI:
+    app = FastAPI(title="H2 TimeBlock Planner API", lifespan=lifespan_context)
 
     app.add_middleware(
         CORSMiddleware,

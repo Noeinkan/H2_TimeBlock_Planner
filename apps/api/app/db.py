@@ -5,14 +5,14 @@ from sqlalchemy import event, inspect, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-from app.config import get_settings, resolve_db_path
+from app.config import Settings, get_settings, resolve_db_path
 from app.models import User
 from app.passwords import hash_password
 
 _engine = None
 
 
-def get_engine(database_url: str | None = None):
+def get_engine(database_url: str | None = None, *, settings: Settings | None = None):
     global _engine
     if database_url:
         connect_args = {"check_same_thread": False}
@@ -25,7 +25,7 @@ def get_engine(database_url: str | None = None):
         return create_engine(database_url, connect_args=connect_args)
 
     if _engine is None:
-        path = resolve_db_path()
+        path = resolve_db_path(settings)
         _engine = create_engine(
             f"sqlite:///{path}",
             connect_args={"check_same_thread": False},
@@ -41,12 +41,12 @@ def get_engine(database_url: str | None = None):
     return _engine
 
 
-def init_db(engine=None) -> None:
-    eng = engine or get_engine()
+def init_db(engine=None, *, settings: Settings | None = None) -> None:
+    eng = engine or get_engine(settings=settings)
     SQLModel.metadata.create_all(eng)
     _ensure_block_linear_columns(eng)
     _ensure_inbox_external_columns(eng)
-    _ensure_admin(eng)
+    _ensure_admin(eng, settings or get_settings())
 
 
 def _add_missing_columns(engine, table: str, columns: list[tuple[str, str]]) -> None:
@@ -88,8 +88,7 @@ def _ensure_inbox_external_columns(engine) -> None:
     )
 
 
-def _ensure_admin(engine) -> None:
-    settings = get_settings()
+def _ensure_admin(engine, settings: Settings) -> None:
     if len(settings.admin_password) < 16:
         return
     with Session(engine) as session:

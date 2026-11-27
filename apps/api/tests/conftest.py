@@ -19,6 +19,7 @@ TEST_USER = "testuser"
 def settings(monkeypatch) -> Settings:
     reset_settings_cache()
     reset_rate_limits()
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
     monkeypatch.setenv("ADMIN_USERNAME", TEST_USER)
     monkeypatch.setenv("ADMIN_PASSWORD", TEST_PASSWORD)
     monkeypatch.setenv("COOKIE_SECURE", "false")

@@ -188,8 +188,7 @@ export default function App() {
       items={[
         { label: "Print", icon: Printer, shortcut: "P", onSelect: () => window.print() },
         { label: "Keyboard shortcuts", icon: Keyboard, shortcut: "?", onSelect: () => setShowShortcuts(true) },
-        null,
-        { label: "Sign out", icon: LogOut, onSelect: signOut },
+        ...(import.meta.env.DEV ? [] : [null, { label: "Sign out", icon: LogOut, onSelect: signOut }]),
       ]}
     />
   );

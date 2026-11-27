@@ -22,10 +22,8 @@ npm run dev
 - Web: http://localhost:5173 (proxies `/api/*` to the API)
 - First `npm run dev` creates `apps/api/.venv` and installs Python deps automatically
 
-Default local login (from `apps/api/.env.example`):
-
-- Username: `admin`
-- Password: `local-dev-password16`
+The local npm launcher opens the planner without signing in. It uses the configured local
+admin account so existing planner data stays accessible. Production requires sign-in.
 
 ## Tests
 

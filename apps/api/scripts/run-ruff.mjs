@@ -10,7 +10,7 @@ const pythonBin = join(apiRoot, ".venv", isWin ? "Scripts" : "bin", isWin ? "pyt
 // Extra CLI args pass through, e.g. `npm run lint -- --fix`.
 const child = spawn(
   pythonBin,
-  ["-m", "ruff", "check", "app", "tests", ...process.argv.slice(2)],
+  ["-m", "ruff", "check", "app", "local_api.py", "tests", ...process.argv.slice(2)],
   { cwd: apiRoot, stdio: "inherit", env: { ...process.env } }
 );
 
