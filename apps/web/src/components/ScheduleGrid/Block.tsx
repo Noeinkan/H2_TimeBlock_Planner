@@ -1,4 +1,4 @@
-import { CircleCheck, CircleSlash, Contrast, X } from "lucide-react";
+import { CircleCheck, CircleSlash, Contrast, TriangleAlert, X } from "lucide-react";
 import type { Block, BlockCategory } from "../../types";
 import { CATEGORY_LABELS, STATUS_LABELS } from "../../types";
 import { CATEGORY_STYLES } from "../../lib/categoryStyles";
@@ -11,6 +11,8 @@ interface BlockProps {
   selected?: boolean;
   dimmed?: boolean;
   inColumn?: boolean;
+  lane?: number;
+  lanes?: number;
   onPointerDownBody: (e: React.PointerEvent) => void;
   onPointerDownTop: (e: React.PointerEvent) => void;
   onPointerDownBottom: (e: React.PointerEvent) => void;
@@ -39,6 +41,8 @@ export function BlockCard({
   selected,
   dimmed = false,
   inColumn = false,
+  lane = 0,
+  lanes = 1,
   onPointerDownBody,
   onPointerDownTop,
   onPointerDownBottom,
@@ -52,6 +56,12 @@ export function BlockCard({
   const time = `${formatTimeLondon(block.start_utc)}–${formatTimeLondon(block.end_utc)}`;
   const StatusIcon = block.status in STATUS_ICON ? STATUS_ICON[block.status as keyof typeof STATUS_ICON] : null;
   const title = block.title || "Untitled";
+  const overlaps = lanes > 1;
+  const offset = (edge: "left" | "right", fraction: number) =>
+    `calc(var(--block-${edge}) + (100% - var(--block-left) - var(--block-right)) * ${fraction} + 1px)`;
+  const warning = overlaps && (
+    <TriangleAlert aria-hidden className="h-3 w-3 shrink-0 text-amber-700" />
+  );
 
   const statusClass =
     block.status === "done"
@@ -69,9 +79,15 @@ export function BlockCard({
       role="button"
       tabIndex={0}
       aria-pressed={selected}
-      aria-label={`${title}, ${time}, ${CATEGORY_LABELS[block.category]}, ${STATUS_LABELS[block.status]}`}
-      className={`group absolute overflow-hidden rounded-md border text-left shadow-sm transition-colors touch-pan-y select-none focus-visible:z-10 ${inColumn ? "inset-x-0.5" : "left-14 right-2 sm:right-3"} ${style.card} ${statusClass} ${selected ? "z-10 ring-2 ring-indigo-500" : ""} ${dimmed ? "!opacity-30" : ""}`}
-      style={{ top: top + GAP_PX / 2, height: h }}
+      aria-label={`${title}, ${time}, ${CATEGORY_LABELS[block.category]}, ${STATUS_LABELS[block.status]}${overlaps ? ", schedule conflict" : ""}`}
+      title={overlaps ? `${title} (${time}) overlaps another block` : undefined}
+      className={`group absolute overflow-hidden rounded-md border text-left shadow-sm transition-colors touch-pan-y select-none focus-visible:z-10 ${inColumn ? "inset-x-0.5 [--block-left:2px] [--block-right:2px]" : "left-14 right-2 sm:right-3 [--block-left:3.5rem] [--block-right:0.5rem] sm:[--block-right:0.75rem]"} ${style.card} ${statusClass} ${selected ? "z-10 ring-2 ring-indigo-500" : ""} ${dimmed ? "!opacity-30" : ""}`}
+      style={{
+        top: top + GAP_PX / 2,
+        height: h,
+        left: overlaps ? offset("left", lane / lanes) : undefined,
+        right: overlaps ? offset("right", (lanes - lane - 1) / lanes) : undefined,
+      }}
       data-block=""
       data-testid={`block-${block.id}`}
       onPointerDown={(e) => {
@@ -101,7 +117,7 @@ export function BlockCard({
       <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${style.accent}`} />
 
       <div
-        className={`h-full cursor-grab active:cursor-grabbing pl-2.5 pr-7 ${tiny ? "py-0" : oneLine ? "py-1" : "py-1.5"}`}
+        className={`h-full cursor-grab active:cursor-grabbing ${overlaps ? "pl-1.5 pr-1" : "pl-2.5 pr-7"} ${tiny ? "py-0" : oneLine ? "py-1" : "py-1.5"}`}
         data-testid={`block-body-${block.id}`}
         onPointerDown={onPointerDownBody}
       >
@@ -109,15 +125,17 @@ export function BlockCard({
           <div
             className={`flex h-full items-center gap-1.5 ${tiny ? "text-[11px]" : "text-xs"} ${style.text}`}
           >
+            {warning}
             {StatusIcon && <StatusIcon aria-hidden className={`h-3.5 w-3.5 shrink-0 ${style.subtext}`} />}
             <span className={`truncate font-medium ${block.status === "skipped" ? "line-through" : ""}`}>
               {title}
             </span>
-            <span className={`shrink-0 tabular ${style.subtext}`}>{time}</span>
+            <span className={`tabular ${overlaps ? "min-w-0 shrink truncate" : "shrink-0"} ${style.subtext}`}>{time}</span>
           </div>
         ) : (
           <div className={`text-xs ${style.text}`}>
             <div className="flex items-start gap-1.5">
+              {warning}
               {StatusIcon && (
                 <StatusIcon aria-hidden className={`mt-px h-3.5 w-3.5 shrink-0 ${style.subtext}`} />
               )}
@@ -127,7 +145,7 @@ export function BlockCard({
                 {title}
               </span>
             </div>
-            <div className={`mt-0.5 tabular ${style.subtext}`}>{time}</div>
+            <div className={`mt-0.5 truncate tabular ${style.subtext}`}>{time}</div>
             {block.notes && h > 96 && (
               <p className={`mt-1 line-clamp-2 text-[11px] leading-snug ${style.subtext}`}>{block.notes}</p>
             )}
@@ -153,7 +171,7 @@ export function BlockCard({
         aria-label="Delete block"
         title="Delete block"
         className={`absolute right-1 z-10 flex items-center justify-center rounded transition hover:bg-white hover:text-red-600 ${tiny ? "top-1/2 -translate-y-1/2" : "top-1"} ${
-          inColumn
+          inColumn && !overlaps
             ? "h-6 w-6 bg-white/80 text-zinc-600"
             : "h-5 w-5 text-zinc-500 opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden"
         }`}

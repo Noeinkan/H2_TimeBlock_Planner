@@ -1,8 +1,9 @@
-import { Moon } from "lucide-react";
+import { Moon, TriangleAlert } from "lucide-react";
 import type { WeekDay } from "../../types";
 import { CATEGORY_STYLES } from "../../lib/categoryStyles";
 import { formatTimeLondon } from "../../lib/tz";
 import { LoadError } from "../LoadingStates";
+import { layoutBlocks } from "../ScheduleGrid/overlap";
 
 interface WeekViewProps {
   days: WeekDay[] | null;
@@ -96,7 +97,7 @@ export function WeekView({ days, error, onRetry, today, onOpenDay }: WeekViewPro
                 {day.blocks.length === 0 && (
                   <li className="px-2 py-4 text-center text-xs text-zinc-400">Nothing planned</li>
                 )}
-                {day.blocks.map((b) => {
+                {layoutBlocks(day.blocks, day.date).map(({ block: b, lanes }) => {
                   const style = CATEGORY_STYLES[b.category];
                   const faded = b.status === "done" || b.status === "skipped";
                   return (
@@ -107,7 +108,10 @@ export function WeekView({ days, error, onRetry, today, onOpenDay }: WeekViewPro
                         className={`relative w-full overflow-hidden rounded-md border py-1 pl-2.5 pr-1.5 text-left ${style.card} ${faded ? "opacity-60" : ""}`}
                       >
                         <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${style.accent}`} />
-                        <span className={`block text-[11px] tabular ${style.subtext}`}>
+                        <span className={`flex flex-wrap items-center gap-x-1 text-[11px] tabular ${style.subtext}`}>
+                          {lanes > 1 && (
+                            <TriangleAlert className="h-3 w-3 shrink-0 text-amber-700" role="img" aria-label="Schedule conflict" />
+                          )}
                           {formatTimeLondon(b.start_utc)}–{formatTimeLondon(b.end_utc)}
                         </span>
                         <span

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session
 
 from app.auth import get_current_user
@@ -8,7 +8,7 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.models import Block, CaptureInboxItem, User
 from app.schemas import BlockOut, InboxItemOut, InboxPromote
-from app.services.overlap import has_overlap, validate_duration_seconds
+from app.services.overlap import validate_duration_seconds
 from app.timeutils import utc_now
 
 router = APIRouter(prefix="/inbox", tags=["inbox"])
@@ -52,8 +52,6 @@ def promote_item(
     item = session.get(CaptureInboxItem, item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Inbox item not found")
-    from sqlmodel import select
-
     from app.models import Day
 
     day = session.get(Day, item.day_id)
@@ -66,14 +64,6 @@ def promote_item(
         validate_duration_seconds(start, end, settings.min_block_seconds)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-
-    blocks = list(session.exec(select(Block).where(Block.day_id == day.id)).all())
-    conflict = has_overlap(blocks, start, end)
-    if conflict:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Overlaps with block '{conflict.title or 'Untitled'}'",
-        )
 
     block = Block(
         day_id=day.id,

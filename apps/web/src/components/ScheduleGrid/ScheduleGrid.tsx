@@ -17,6 +17,7 @@ import { NowLine } from "./NowLine";
 import { slotFromClientPoint } from "./linearDrop";
 import { minutesToY, pxPerMinute, yToMinutes as yToMin } from "./snap";
 import { useBlockPersistence } from "./useBlockPersistence";
+import { layoutBlocks } from "./overlap";
 import { useHourRange } from "./useHourRange";
 import { usePointerDrag } from "./usePointerDrag";
 
@@ -67,7 +68,7 @@ export function ScheduleGrid({
   const [confirmRedraw, setConfirmRedraw] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const persistence = useBlockPersistence({ date, blocks, onBlocksChange, refresh });
+  const persistence = useBlockPersistence({ date, blocks, onBlocksChange });
 
   const gridHeight = (endHour - startHour) * HOUR_HEIGHT_PX;
   const pxPerMin = pxPerMinute(gridHeight, startHour, endHour);
@@ -349,12 +350,13 @@ export function ScheduleGrid({
             </div>
           )}
 
-          {blocks.map((block) => {
-            const { start, end } = blockMinutes(block);
+          {layoutBlocks(blocks).map(({ block, start, end, lane, lanes }) => {
             return (
               <BlockCard
                 key={block.id}
                 block={block}
+                lane={lane}
+                lanes={lanes}
                 top={toY(start)}
                 height={(end - start) * pxPerMin}
                 onClick={() => {

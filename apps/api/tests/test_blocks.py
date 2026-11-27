@@ -26,11 +26,12 @@ def test_create_and_get_block(auth_client):
     assert len(day["blocks"]) == 1
 
 
-def test_overlap_returns_409(auth_client):
-    auth_client.post("/api/blocks", json=_block_payload("2026-07-01", 9, 0, 10, 0))
-    r = auth_client.post("/api/blocks", json=_block_payload("2026-07-01", 9, 30, 10, 30))
-    assert r.status_code == 409
-    assert "Overlaps" in r.json()["detail"]
+def test_create_overlapping_block(auth_client):
+    first = auth_client.post("/api/blocks", json=_block_payload("2026-07-01", 9, 0, 10, 0))
+    second = auth_client.post("/api/blocks", json=_block_payload("2026-07-01", 9, 30, 10, 30))
+    assert first.status_code == second.status_code == 201
+    blocks = auth_client.get("/api/day/2026-07-01").json()["blocks"]
+    assert {block["id"] for block in blocks} == {first.json()["id"], second.json()["id"]}
 
 
 def test_move_block(auth_client):
@@ -66,26 +67,17 @@ def test_redraw_from_now(auth_client):
     assert blocks[0]["status"] in ("done", "partial", "skipped")
 
 
-def test_concurrent_creates_only_one_succeeds(auth_client):
-    """B2: two simultaneous create_block calls for the same (user, date, slot)
-    must serialize so exactly one succeeds and the other returns a structured 409.
-    """
+def test_concurrent_creates_in_same_slot_both_succeed(auth_client):
     import threading
 
     payload = _block_payload("2026-07-01", 9, 0, 10, 0, "Race")
-    results: list[int] = []
-    bodies: list[dict] = []
+    results = []
 
     barrier = threading.Barrier(2)
 
     def fire():
         barrier.wait()
-        r = auth_client.post("/api/blocks", json=payload)
-        results.append(r.status_code)
-        try:
-            bodies.append(r.json())
-        except Exception:
-            bodies.append({})
+        results.append(auth_client.post("/api/blocks", json=payload))
 
     t1 = threading.Thread(target=fire)
     t2 = threading.Thread(target=fire)
@@ -94,10 +86,8 @@ def test_concurrent_creates_only_one_succeeds(auth_client):
     t1.join()
     t2.join()
 
-    assert sorted(results) == [201, 409], f"got {results}"
-    conflict_body = bodies[results.index(409)]
-    assert conflict_body.get("error") == "overlap"
-    assert conflict_body.get("conflicting_block_id") is not None
+    assert [result.status_code for result in results] == [201, 201]
+    assert results[0].json()["id"] != results[1].json()["id"]
 
 
 def test_move_block_across_days(auth_client):
@@ -118,9 +108,7 @@ def test_move_block_across_days(auth_client):
     assert any(b["id"] == block_id for b in day2["blocks"])
 
 
-def test_move_block_across_days_overlap_returns_409(auth_client):
-    """B3: PATCH a block to a day that already has an overlapping block returns
-    a structured 409 with conflicting_block_id."""
+def test_move_block_across_days_into_occupied_slot(auth_client):
     auth_client.post("/api/blocks", json=_block_payload("2026-07-02", 9, 0, 10, 0, "Existing"))
     r = auth_client.post("/api/blocks", json=_block_payload("2026-07-01", 9, 0, 10, 0, "Moving"))
     block_id = r.json()["id"]
@@ -130,10 +118,9 @@ def test_move_block_across_days_overlap_returns_409(auth_client):
         f"/api/blocks/{block_id}",
         json={"date": "2026-07-02", "start_utc": start.isoformat(), "end_utc": end.isoformat()},
     )
-    assert r2.status_code == 409
-    body = r2.json()
-    assert body["error"] == "overlap"
-    assert body["conflicting_block_id"] is not None
+    assert r2.status_code == 200
+    blocks = auth_client.get("/api/day/2026-07-02").json()["blocks"]
+    assert {block["title"] for block in blocks} == {"Existing", "Moving"}
 
 
 def test_create_block_with_seconds_truncated(auth_client):

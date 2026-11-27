@@ -1,15 +1,13 @@
 import { useEffect, useRef } from "react";
-import { api, ApiError, errorMessage } from "../../api/client";
+import { api, errorMessage } from "../../api/client";
 import type { Block } from "../../types";
 import { londonDateOf, utcFromLondonMinutes } from "../../lib/tz";
 import { useToast } from "../toast/toastContext";
-import { blocksOverlap } from "./overlap";
 
 interface Options {
   date: string;
   blocks: Block[];
   onBlocksChange: (blocks: Block[]) => void;
-  refresh?: () => Promise<void> | void;
 }
 
 /**
@@ -17,7 +15,7 @@ interface Options {
  * into the latest block list (not the one captured when the call started), so
  * two requests in flight can't overwrite each other's result.
  */
-export function useBlockPersistence({ date, blocks, onBlocksChange, refresh }: Options) {
+export function useBlockPersistence({ date, blocks, onBlocksChange }: Options) {
   const toast = useToast();
   const blocksRef = useRef<Block[]>(blocks);
   blocksRef.current = blocks;
@@ -44,19 +42,8 @@ export function useBlockPersistence({ date, blocks, onBlocksChange, refresh }: O
     onBlocksChange(next);
   };
 
-  const fail = async (e: unknown) => {
+  const fail = (e: unknown) => {
     toast.show(errorMessage(e, "Could not save the block"), { kind: "error" });
-    // 409 means the server's copy of the day differs from ours.
-    if (e instanceof ApiError && e.status === 409 && refresh) await refresh();
-  };
-
-  const conflictFree = (startMin: number, endMin: number, excludeId?: number) => {
-    const conflict = blocksOverlap(blocksRef.current, startMin, endMin, excludeId);
-    if (conflict) {
-      toast.show(`Overlaps with "${conflict.title || "Untitled"}"`, { kind: "error" });
-      return false;
-    }
-    return true;
   };
 
   const times = (startMin: number, endMin: number) => ({
@@ -69,7 +56,6 @@ export function useBlockPersistence({ date, blocks, onBlocksChange, refresh }: O
     endMin: number,
     fields: Partial<Pick<Block, "title" | "category" | "notes" | "linear_issue_id" | "linear_identifier">> = {}
   ): Promise<Block | null> => {
-    if (!conflictFree(startMin, endMin)) return null;
     try {
       const created = await api.createBlock({
         date,
@@ -81,13 +67,12 @@ export function useBlockPersistence({ date, blocks, onBlocksChange, refresh }: O
       upsert(created);
       return created;
     } catch (e) {
-      await fail(e);
+      fail(e);
       return null;
     }
   };
 
   const move = async (block: Block, startMin: number, endMin: number): Promise<Block | null> => {
-    if (!conflictFree(startMin, endMin, block.id)) return null;
     const seq = ++moveSeq.current;
     latestMove.current.set(block.id, seq);
     try {
@@ -96,7 +81,7 @@ export function useBlockPersistence({ date, blocks, onBlocksChange, refresh }: O
       upsert(updated);
       return updated;
     } catch (e) {
-      if (latestMove.current.get(block.id) === seq) await fail(e);
+      if (latestMove.current.get(block.id) === seq) fail(e);
       return null;
     }
   };
@@ -107,7 +92,6 @@ export function useBlockPersistence({ date, blocks, onBlocksChange, refresh }: O
     startMin: number,
     endMin: number
   ): Promise<Block | null> => {
-    if (!conflictFree(startMin, endMin)) return null;
     try {
       const block = await api.promoteInbox(itemId, {
         ...times(startMin, endMin),
@@ -117,7 +101,7 @@ export function useBlockPersistence({ date, blocks, onBlocksChange, refresh }: O
       upsert(block);
       return block;
     } catch (e) {
-      await fail(e);
+      fail(e);
       return null;
     }
   };

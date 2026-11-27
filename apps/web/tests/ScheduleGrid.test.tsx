@@ -142,6 +142,29 @@ describe("ScheduleGrid", () => {
     expect(screen.getByTestId("schedule-grid")).toBeInTheDocument();
   });
 
+  it("places a partially overlapping event in a separate lane", () => {
+    const first = createdBlock({ id: 41 });
+    const second = createdBlock({
+      id: 42,
+      start_utc: "2026-07-01T09:00:00Z",
+      end_utc: "2026-07-01T10:00:00Z",
+    });
+    const adjacent = createdBlock({
+      id: 43,
+      start_utc: "2026-07-01T10:00:00Z",
+      end_utc: "2026-07-01T11:00:00Z",
+    });
+    render(
+      <ScheduleGrid date="2026-07-01" blocks={[first, second, adjacent]} onBlocksChange={vi.fn()} />
+    );
+    const firstCard = screen.getByTestId("block-41");
+    const secondCard = screen.getByTestId("block-42");
+    expect(firstCard).toHaveAccessibleName(/schedule conflict/);
+    expect(secondCard).toHaveAccessibleName(/schedule conflict/);
+    expect(firstCard.style.left).not.toBe(secondCard.style.left);
+    expect(screen.getByTestId("block-43")).not.toHaveAccessibleName(/schedule conflict/);
+  });
+
   it("shows redraw button", () => {
     render(
       <ScheduleGrid date="2026-07-01" blocks={[]} onBlocksChange={vi.fn()} />

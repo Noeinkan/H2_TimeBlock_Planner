@@ -17,7 +17,7 @@ import { minutesToTimeInput, timeInputToMinutes } from "./timeInput";
 
 interface EditBlockDialogProps {
   block: Block;
-  /** Blocks of the day being viewed, for the local overlap check. */
+  /** Blocks of the day being viewed, for the conflict warning. */
   blocks: Block[];
   onClose: () => void;
   /** `movedDay` is true when the block now lives on another date. */
@@ -43,6 +43,9 @@ export function EditBlockDialog({ block, blocks, onClose, onSaved, onDelete }: E
   const endMin = timeInputToMinutes(end);
   const durationMin = startMin != null && endMin != null ? endMin - startMin : null;
   const valid = durationMin != null && durationMin > 0 && date.length > 0;
+  const conflict = date === originalDate && startMin != null && endMin != null && valid
+    ? blocksOverlap(blocks, startMin, endMin, block.id, date)
+    : null;
   const statusOptions: BlockStatus[] = [block.status, ...ALLOWED_STATUS_TRANSITIONS[block.status]];
 
   const save = async () => {
@@ -59,15 +62,6 @@ export function EditBlockDialog({ block, blocks, onClose, onSaved, onDelete }: E
       return;
     }
     const movedDay = date !== originalDate;
-    // Only the viewed day's blocks are known locally; the server re-checks
-    // overlaps either way.
-    if (!movedDay) {
-      const conflict = blocksOverlap(blocks, startMin, endMin, block.id);
-      if (conflict) {
-        setError(`Overlaps with "${conflict.title || "Untitled"}"`);
-        return;
-      }
-    }
     setError(null);
     setSaving(true);
     try {
@@ -222,6 +216,12 @@ export function EditBlockDialog({ block, blocks, onClose, onSaved, onDelete }: E
         <p className="-mt-2 text-xs text-zinc-500 tabular" data-testid="edit-duration">
           Duration: {durationMin != null && durationMin > 0 ? formatDuration(durationMin) : "—"}
         </p>
+
+        {conflict && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+            Overlaps with “{conflict.title || "Untitled"}”
+          </p>
+        )}
 
         <fieldset>
           <legend className="field-label">Category</legend>

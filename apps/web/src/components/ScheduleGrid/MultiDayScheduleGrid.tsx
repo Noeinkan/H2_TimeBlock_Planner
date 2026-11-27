@@ -10,11 +10,11 @@ import {
   londonDateStr,
   londonDateOf,
 } from "../../lib/tz";
-import { api, ApiError } from "../../api/client";
+import { api, ApiError, errorMessage } from "../../api/client";
 import { INBOX_DRAG_TYPE, type InboxDragPayload } from "../SidePanel/inboxDrag";
 import { BlockCard, GhostBlock } from "./Block";
 import { findFreeSlot } from "./freeSlot";
-import { blocksOverlap } from "./overlap";
+import { blocksOverlap, layoutBlocks } from "./overlap";
 import { slotFromClientPoint } from "./linearDrop";
 import { dayIndexFromClientX, minutesToY, pxPerMinute, yToMinutes as yToMin } from "./snap";
 import { usePointerDrag } from "./usePointerDrag";
@@ -269,12 +269,6 @@ export function MultiDayScheduleGrid({
     linearLink?: { linear_issue_id: string; linear_identifier: string }
   ) => {
     const day = targetDate ?? dateRef.current;
-    const snapshot = getBlocks(day);
-    const conflict = blocksOverlap(snapshot, startMin, endMin, existing?.id, day);
-    if (conflict) {
-      onToast(`Overlaps with "${conflict.title || "Untitled"}"`, "error");
-      return null;
-    }
     const start_utc = utcFromLondonMinutes(day, startMin);
     const end_utc = utcFromLondonMinutes(day, endMin);
 
@@ -303,13 +297,7 @@ export function MultiDayScheduleGrid({
       }
       return created;
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        onToast(e.message || "That slot is already booked", "error");
-        dirtyRef.current.clear();
-        if (refresh) await refresh();
-      } else if (e instanceof ApiError) {
-        onToast(e.message, "error");
-      }
+      onToast(errorMessage(e, "Could not save the block"), "error");
       return null;
     }
   };
@@ -628,11 +616,6 @@ export function MultiDayScheduleGrid({
 
     const start_utc = utcFromLondonMinutes(editDate, startMin);
     const end_utc = utcFromLondonMinutes(editDate, endMin);
-    const conflict = blocksOverlap(getBlocks(editDate), startMin, endMin, selected.id, editDate);
-    if (conflict) {
-      setEditError(`Overlaps with "${conflict.title || "Untitled"}"`);
-      return;
-    }
 
     const body: Record<string, unknown> = {
       title: editTitle,
@@ -652,13 +635,7 @@ export function MultiDayScheduleGrid({
       if (dateChanged && refresh) await refresh();
       closeEdit();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        setEditError(e.message || "That slot is already booked");
-      } else if (e instanceof ApiError) {
-        setEditError(e.message);
-      } else {
-        setEditError("Could not save block");
-      }
+      setEditError(errorMessage(e, "Could not save block"));
     }
   };
 
@@ -672,12 +649,16 @@ export function MultiDayScheduleGrid({
     }
   };
 
+  const editStartMin = timeInputToMinutes(editStart);
+  const editEndMin = timeInputToMinutes(editEnd);
+  const blocksOn = (d: string): Block[] => (d === date ? blocks : (extra[d] ?? []));
   const editDurationMin =
-    selected && timeInputToMinutes(editStart) != null && timeInputToMinutes(editEnd) != null
-      ? (timeInputToMinutes(editEnd) as number) - (timeInputToMinutes(editStart) as number)
-      : null;
+    selected && editStartMin != null && editEndMin != null ? editEndMin - editStartMin : null;
 
   const editTimesValid = editDurationMin != null && editDurationMin > 0 && editDate.length > 0;
+  const editConflict = selected && editTimesValid && editStartMin != null && editEndMin != null
+    ? blocksOverlap(blocksOn(editDate), editStartMin, editEndMin, selected.id, editDate)
+    : null;
 
   const activeChoice: Exclude<ViewChoice, "auto"> =
     viewChoice === "auto"
@@ -690,8 +671,6 @@ export function MultiDayScheduleGrid({
 
   const today = londonDateStr();
   const dragBlock = drag?.blockId != null ? findBlock(drag.blockId)?.block : undefined;
-
-  const blocksOn = (d: string): Block[] => (d === date ? blocks : (extra[d] ?? []));
 
   return (
     <div className="card flex min-h-0 min-w-0 flex-1 flex-col p-3 print:overflow-visible">
@@ -885,15 +864,15 @@ export function MultiDayScheduleGrid({
                     d === date ? "bg-amber-50/40" : ""
                   } ${highlight ? "bg-stone-100/80" : ""}`}
                 >
-                  {blocksOn(d).map((block) => {
-                    const startMin = minutesOnDay(block.start_utc, d);
-                    const endMin = minutesOnDay(block.end_utc, d);
+                  {layoutBlocks(blocksOn(d), d).map(({ block, start: startMin, end: endMin, lane, lanes }) => {
                     const top = minutesToY(startMin, startHour, pxPerMin);
                     const height = (endMin - startMin) * pxPerMin;
                     return (
                       <BlockCard
                         key={block.id}
                         block={block}
+                        lane={lane}
+                        lanes={lanes}
                         top={top}
                         height={height}
                         inColumn
@@ -1041,6 +1020,12 @@ export function MultiDayScheduleGrid({
                     }`.trim()
                   : "—"}
               </div>
+
+              {editConflict && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+                  Overlaps with “{editConflict.title || "Untitled"}”
+                </p>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block text-sm">

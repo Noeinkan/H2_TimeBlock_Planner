@@ -59,6 +59,7 @@ vi.mock("../src/api/client", () => ({
   ApiError: class extends Error {
     status = 409;
   },
+  errorMessage: (e: unknown, fallback: string) => (e instanceof Error && e.message) || fallback,
 }));
 
 const existingBlocks: Block[] = [];
@@ -117,6 +118,30 @@ describe("ScheduleGrid", () => {
       />
     );
     expect(screen.getByTestId("schedule-grid")).toBeInTheDocument();
+  });
+
+  it("marks overlapping events in the same day column and allows saving them", async () => {
+    const { api } = await import("../src/api/client");
+    const first = createdBlock({ id: 41, title: "Meeting" });
+    const second = createdBlock({
+      id: 42,
+      title: "Review",
+      start_utc: "2026-07-01T09:00:00Z",
+      end_utc: "2026-07-01T10:00:00Z",
+    });
+    render(
+      <ScheduleGrid date="2026-07-01" blocks={[first, second]} onBlocksChange={vi.fn()} onToast={vi.fn()} />
+    );
+    const meeting = screen.getByTestId("block-41");
+    const review = screen.getByTestId("block-42");
+    expect(meeting).toHaveAccessibleName(/schedule conflict/);
+    expect(review).toHaveAccessibleName(/schedule conflict/);
+    expect(meeting.style.left).not.toBe(review.style.left);
+
+    fireEvent.click(review);
+    expect(screen.getByText(/Overlaps with.*Meeting/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("edit-save"));
+    await waitFor(() => expect(api.updateBlock).toHaveBeenCalledWith(42, expect.anything()));
   });
 
   it("shows redraw button", () => {

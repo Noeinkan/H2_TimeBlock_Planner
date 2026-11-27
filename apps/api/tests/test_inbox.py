@@ -20,7 +20,9 @@ def test_inbox_add_and_triage(auth_client):
     assert r2.json()["triaged_at"] is not None
 
 
-def test_inbox_promote_creates_block(auth_client):
+def test_inbox_promote_creates_block_in_occupied_slot(auth_client):
+    existing = auth_client.post("/api/blocks", json=_block_payload("2026-07-01", 14, 15))
+    assert existing.status_code == 201
     r = auth_client.post("/api/day/2026-07-01/inbox", json={"text": "Write report"})
     item_id = r.json()["id"]
     base = datetime(2026, 7, 1, tzinfo=UTC)
@@ -34,5 +36,5 @@ def test_inbox_promote_creates_block(auth_client):
     )
     assert r2.status_code == 201
     day = auth_client.get("/api/day/2026-07-01").json()
-    assert len(day["blocks"]) == 1
-    assert day["inbox"][0]["promoted_block_id"] == day["blocks"][0]["id"]
+    assert len(day["blocks"]) == 2
+    assert day["inbox"][0]["promoted_block_id"] == r2.json()["id"]

@@ -3,7 +3,7 @@ import threading
 from collections import OrderedDict
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 
 from app.auth import get_current_user
@@ -12,15 +12,14 @@ from app.db import get_session
 from app.models import ALLOWED_STATUS_TRANSITIONS, Block, BlockStatus, Day, User
 from app.routers.day import _build_bundle, _validate_date
 from app.schemas import BlockCreate, BlockOut, BlockUpdate, DayBundle, RedrawRequest
-from app.services.overlap import has_overlap, validate_duration_seconds
+from app.services.overlap import validate_duration_seconds
 from app.services.shutdown import get_or_create_day
 from app.timeutils import ensure_utc, utc_now
 
 router = APIRouter(prefix="/blocks", tags=["blocks"])
 
 
-# Per-(user, day) lock used to make the overlap check + insert atomic. SQLite
-# has no SELECT ... FOR UPDATE, so we serialize overlapping requests in-process.
+# Per-(user, day) lock serializes block writes with day creation and template application.
 # Bounded LRU avoids unbounded growth from many distinct (user_id, date) keys.
 class _DayLockPool:
     def __init__(self, max_keys: int = 1024) -> None:
@@ -60,21 +59,6 @@ def _append_status_history(block: Block, old: BlockStatus, new: BlockStatus) -> 
         history = []
     history.append({"from": old.value, "to": new.value, "at": utc_now().isoformat()})
     block.status_history = json.dumps(history)
-
-
-def _conflict_response(conflict: Block):
-    from starlette.responses import JSONResponse
-
-    return JSONResponse(
-        status_code=status.HTTP_409_CONFLICT,
-        content={
-            "error": "overlap",
-            "detail": f"Overlaps with block '{conflict.title or 'Untitled'}' "
-            f"({ensure_utc(conflict.start_utc).isoformat()} - "
-            f"{ensure_utc(conflict.end_utc).isoformat()})",
-            "conflicting_block_id": conflict.id,
-        },
-    )
 
 
 def _acquire_two(user_id: int, date_a: str, date_b: str) -> tuple[threading.Lock, ...]:
@@ -119,12 +103,7 @@ def create_block(
         for lock in locks:
             lock.acquire()
         acquired = True
-        # Re-check overlap on the server regardless of what the client did.
         day = get_or_create_day(session, user.id, body.date)
-        blocks = _get_day_blocks(session, day.id)
-        conflict = has_overlap(blocks, start, end)
-        if conflict:
-            return _conflict_response(conflict)
         block = Block(
             day_id=day.id,
             start_utc=start,
@@ -185,10 +164,6 @@ def update_block(
             target_day = day
             if body.date is not None and body.date != day.date:
                 target_day = get_or_create_day(session, user.id, body.date)
-            target_blocks = _get_day_blocks(session, target_day.id)
-            conflict = has_overlap(target_blocks, start, end, exclude_id=block.id)
-            if conflict:
-                return _conflict_response(conflict)
             if target_day.id != day.id:
                 block.day_id = target_day.id
             block.start_utc = start
