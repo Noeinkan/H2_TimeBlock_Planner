@@ -10,6 +10,8 @@ export interface Block {
   category: BlockCategory;
   notes: string;
   status: BlockStatus;
+  linear_issue_id?: string;
+  linear_identifier?: string;
 }
 
 export interface TopPriority {
@@ -54,6 +56,22 @@ export const CATEGORY_COLORS: Record<BlockCategory, string> = {
   meeting: "bg-meeting",
   buffer: "bg-buffer",
 };
+
+export interface LinearIssue {
+  id: string;
+  identifier: string;
+  title: string;
+  url: string;
+  state: { id: string; name: string; type: string };
+  team_id: string;
+  children: LinearIssue[];
+}
+
+export interface LinearIssuesResponse {
+  configured: boolean;
+  issues: LinearIssue[];
+  detail?: string | null;
+}
 
 /** Optional button rendered on a toast, used for undo. */
 export interface ToastAction {

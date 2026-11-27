@@ -98,6 +98,9 @@ class Block(SQLModel, table=True):
     notes: str = ""
     status: BlockStatus = BlockStatus.planned
     status_history: str = "[]"
+    # Empty when the block is not linked to a Linear issue.
+    linear_issue_id: str = ""
+    linear_identifier: str = ""
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)
 

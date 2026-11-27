@@ -4,6 +4,7 @@ import { Login } from "./components/Login";
 import { DateHeader } from "./components/DateHeader";
 import { MetricsBar } from "./components/MetricsBar";
 import { ScheduleGrid } from "./components/ScheduleGrid/ScheduleGrid";
+import { LinearIssues } from "./components/SidePanel/LinearIssues";
 import { SidePanel } from "./components/SidePanel/SidePanel";
 import { useDayBundle } from "./hooks/useDayBundle";
 import { useStats } from "./hooks/useStats";
@@ -135,6 +136,9 @@ export default function App() {
         {bundle && bundle.date === date && (
           <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)] gap-4 h-full min-w-0">
             <div className={`min-w-0 ${tab === "side" ? "hidden lg:block" : ""}`}>
+              <div className="lg:hidden mb-3">
+                <LinearIssues onToast={(msg, type) => showToast(msg, type ?? "info")} />
+              </div>
               <ScheduleGrid
                 date={date}
                 blocks={bundle.blocks}
@@ -161,6 +165,7 @@ export default function App() {
                 onInboxDragStart={setPromoteInboxId}
                 onInboxDragEnd={() => setPromoteInboxId(null)}
                 onShutdownComplete={() => showToast("Shutdown recorded", "info")}
+                onToast={(msg, type) => showToast(msg, type ?? "info")}
               />
             </div>
           </div>

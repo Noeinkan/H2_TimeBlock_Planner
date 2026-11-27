@@ -132,6 +132,8 @@ def create_block(
             title=body.title,
             category=body.category,
             notes=body.notes,
+            linear_issue_id=body.linear_issue_id,
+            linear_identifier=body.linear_identifier,
         )
         session.add(block)
         session.commit()

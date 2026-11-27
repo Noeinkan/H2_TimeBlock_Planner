@@ -10,8 +10,10 @@ import {
 import { api, ApiError } from "../../api/client";
 import { BlockCard, GhostBlock } from "./Block";
 import { blocksOverlap } from "./overlap";
+import { slotFromClientPoint } from "./linearDrop";
 import { dayIndexFromClientX, minutesToY, pxPerMinute, yToMinutes as yToMin } from "./snap";
 import { usePointerDrag } from "./usePointerDrag";
+import type { LinearIssue } from "../../types";
 
 const DEFAULT_START = 5;
 const DEFAULT_END = 23;
@@ -257,7 +259,8 @@ export function ScheduleGrid({
     existing?: Block,
     title = "New block",
     category: BlockCategory = "shallow",
-    targetDate?: string
+    targetDate?: string,
+    linearLink?: { linear_issue_id: string; linear_identifier: string }
   ) => {
     const day = promoteInboxId ? dateRef.current : (targetDate ?? dateRef.current);
     const snapshot = getBlocks(day);
@@ -300,6 +303,7 @@ export function ScheduleGrid({
         end_utc,
         title,
         category,
+        ...(linearLink ?? {}),
       });
       if (!getBlocks(day).some((b) => b.id === created.id)) {
         writeDays({ [day]: [...getBlocks(day), created] });
@@ -424,6 +428,8 @@ export function ScheduleGrid({
         title: snapshot.title,
         category: snapshot.category,
         notes: snapshot.notes,
+        linear_issue_id: snapshot.linear_issue_id || "",
+        linear_identifier: snapshot.linear_identifier || "",
       });
       let restored = created;
       if (snapshot.status !== "planned") {
@@ -483,6 +489,50 @@ export function ScheduleGrid({
       cancelled = true;
     };
   }, [date, datesKey, dates]);
+
+  const placeLinearRef = useRef<(issue: LinearIssue, clientX: number, clientY: number) => void>(
+    () => {}
+  );
+  placeLinearRef.current = (issue, clientX, clientY) => {
+    const cols = columnsRef.current;
+    if (!cols) return;
+    const rect = cols.getBoundingClientRect();
+    const slot = slotFromClientPoint({
+      clientX,
+      clientY,
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      dates: datesRef.current,
+      startHour,
+      endHour,
+      pxPerMin,
+    });
+    if (!slot) {
+      onToast("Drop the issue on the schedule", "info");
+      return;
+    }
+    const title = issue.title.trim().slice(0, 200) || issue.identifier;
+    void persistBlock(slot.startMin, slot.startMin + 60, undefined, title, "deep", slot.date, {
+      linear_issue_id: issue.id,
+      linear_identifier: issue.identifier,
+    });
+  };
+
+  useEffect(() => {
+    const onDrop = (event: Event) => {
+      const detail = (event as CustomEvent).detail as {
+        issue?: LinearIssue;
+        clientX?: number;
+        clientY?: number;
+      };
+      if (!detail?.issue || detail.clientX == null || detail.clientY == null) return;
+      placeLinearRef.current(detail.issue, detail.clientX, detail.clientY);
+    };
+    window.addEventListener("tb-linear-drop", onDrop);
+    return () => window.removeEventListener("tb-linear-drop", onDrop);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -874,6 +924,19 @@ export function ScheduleGrid({
                   data-testid="edit-title"
                 />
               </label>
+              {selected.linear_identifier && (
+                <p className="text-sm text-stone-600">
+                  Linked to{" "}
+                  <a
+                    className="underline"
+                    href={`https://linear.app/issue/${selected.linear_identifier}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {selected.linear_identifier}
+                  </a>
+                </p>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block text-sm">

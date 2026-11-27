@@ -107,4 +107,20 @@ export const api = {
     }),
   stats: (range = "7d") =>
     request<import("../types").StatsResponse>(`/api/stats?range=${range}`),
+  linearIssues: () =>
+    request<import("../types").LinearIssuesResponse>("/api/linear/issues"),
+  linearCreateSubissue: (body: { title: string; parent_id: string; team_id: string }) =>
+    request<import("../types").LinearIssue>("/api/linear/issues", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  linearMoveParent: (issueId: string, parentId: string) =>
+    request<import("../types").LinearIssue>(`/api/linear/issues/${issueId}/parent`, {
+      method: "POST",
+      body: JSON.stringify({ parent_id: parentId }),
+    }),
+  linearClose: (issueId: string) =>
+    request<import("../types").LinearIssue>(`/api/linear/issues/${issueId}/close`, {
+      method: "POST",
+    }),
 };

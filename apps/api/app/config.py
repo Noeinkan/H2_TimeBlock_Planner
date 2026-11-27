@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     rate_limit_max_failures: int = 5
     rate_limit_window_seconds: int = 900
     min_block_seconds: int = 300
+    # Personal API key. Stays on the server; never sent to the browser.
+    linear_api_key: str = ""
 
 
 @lru_cache

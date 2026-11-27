@@ -3,6 +3,7 @@ import { TopPriorities } from "./TopPriorities";
 import { CaptureInbox } from "./CaptureInbox";
 import { NotesField } from "./Notes";
 import { ShutdownRitual } from "./ShutdownRitual";
+import { LinearIssues } from "./LinearIssues";
 
 interface SidePanelProps {
   date: string;
@@ -12,6 +13,7 @@ interface SidePanelProps {
   onInboxDragStart: (id: number) => void;
   onInboxDragEnd?: () => void;
   onShutdownComplete: (streak: number) => void;
+  onToast?: (msg: string, type?: "error" | "info") => void;
 }
 
 export function SidePanel({
@@ -21,6 +23,7 @@ export function SidePanel({
   onInboxDragStart,
   onInboxDragEnd,
   onShutdownComplete,
+  onToast,
 }: SidePanelProps) {
   const patch = (partial: Partial<DayBundle>) =>
     onBundleChange((current) => ({ ...current, ...partial }));
@@ -32,6 +35,7 @@ export function SidePanel({
         items={bundle.top_priorities}
         onChange={(top_priorities) => patch({ top_priorities })}
       />
+      <LinearIssues onToast={onToast} />
       <CaptureInbox
         date={date}
         items={bundle.inbox}

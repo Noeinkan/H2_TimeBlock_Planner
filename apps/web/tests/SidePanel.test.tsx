@@ -18,6 +18,10 @@ vi.mock("../src/api/client", () => ({
     triageInbox: vi.fn(),
     updateDay: vi.fn(),
     shutdown: vi.fn(),
+    linearIssues: vi.fn().mockResolvedValue({ configured: false, issues: [], detail: "LINEAR_API_KEY is not set" }),
+    linearCreateSubissue: vi.fn(),
+    linearMoveParent: vi.fn(),
+    linearClose: vi.fn(),
   },
 }));
 

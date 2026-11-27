@@ -82,6 +82,18 @@ export function BlockCard({
         onPointerDown={onPointerDownBody}
       >
         <div className="font-medium truncate">{block.title || "Untitled"}</div>
+        {block.linear_identifier && (
+          <a
+            href={`https://linear.app/issue/${block.linear_identifier}`}
+            target="_blank"
+            rel="noreferrer"
+            className="underline opacity-90"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+          >
+            {block.linear_identifier}
+          </a>
+        )}
         {box >= 32 && (
           <div className="opacity-80 truncate">
             {formatTimeLondon(block.start_utc)} – {formatTimeLondon(block.end_utc)}

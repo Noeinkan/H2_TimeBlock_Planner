@@ -637,4 +637,55 @@ describe("ScheduleGrid", () => {
       expect(refresh).toHaveBeenCalled();
     });
   });
+
+  it("creates a linked block when a Linear issue is dropped on the grid", async () => {
+    const { api } = await import("../src/api/client");
+    const onToast = vi.fn();
+    render(
+      <ScheduleGrid date="2026-07-01" blocks={[]} onBlocksChange={vi.fn()} onToast={onToast} />
+    );
+    const cols = screen.getByTestId("day-columns");
+    vi.spyOn(cols, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 200,
+      height: 400,
+      right: 200,
+      bottom: 400,
+      x: 0,
+      y: 0,
+      toJSON() {
+        return {};
+      },
+    } as DOMRect);
+
+    window.dispatchEvent(
+      new CustomEvent("tb-linear-drop", {
+        detail: {
+          issue: {
+            id: "issue-1",
+            identifier: "ENG-2",
+            title: "Proxy the key",
+            url: "https://linear.app/issue/ENG-2",
+            state: { id: "s", name: "Todo", type: "unstarted" },
+            team_id: "team-1",
+            children: [],
+          },
+          clientX: 20,
+          clientY: 40,
+        },
+      })
+    );
+
+    await waitFor(() => {
+      expect(api.createBlock).toHaveBeenCalled();
+    });
+    const body = (api.createBlock as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0];
+    expect(body.linear_issue_id).toBe("issue-1");
+    expect(body.linear_identifier).toBe("ENG-2");
+    expect(body.title).toBe("Proxy the key");
+    expect(body.category).toBe("deep");
+    expect(body.date).toBe("2026-07-01");
+    expect(onToast).not.toHaveBeenCalledWith("Drop the issue on the schedule", "info");
+  });
 });

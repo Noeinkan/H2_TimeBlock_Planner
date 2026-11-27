@@ -1,7 +1,7 @@
 from collections.abc import Generator
 from contextlib import contextmanager
 
-from sqlalchemy import event
+from sqlalchemy import event, inspect, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -44,7 +44,32 @@ def get_engine(database_url: str | None = None):
 def init_db(engine=None) -> None:
     eng = engine or get_engine()
     SQLModel.metadata.create_all(eng)
+    _ensure_block_linear_columns(eng)
     _ensure_admin(eng)
+
+
+def _ensure_block_linear_columns(engine) -> None:
+    """Add Linear link columns on databases created before they existed.
+
+    create_all does not alter an existing SQLite table.
+    """
+    if not inspect(engine).has_table("block"):
+        return
+    present = {col["name"] for col in inspect(engine).get_columns("block")}
+    statements = []
+    if "linear_issue_id" not in present:
+        statements.append(
+            "ALTER TABLE block ADD COLUMN linear_issue_id VARCHAR NOT NULL DEFAULT ''"
+        )
+    if "linear_identifier" not in present:
+        statements.append(
+            "ALTER TABLE block ADD COLUMN linear_identifier VARCHAR NOT NULL DEFAULT ''"
+        )
+    if not statements:
+        return
+    with engine.begin() as conn:
+        for statement in statements:
+            conn.execute(text(statement))
 
 
 def _ensure_admin(engine) -> None:
