@@ -1,0 +1,6 @@
+---
+description: Deploy completed TimeBlock Planner changes to production.
+alwaysApply: true
+---
+
+Follow the production deployment workflow in the repository's `AGENTS.md` after each completed change.
