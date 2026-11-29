@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, SecretStr, field_validator
 
 from app.models import BlockCategory, BlockStatus
 from app.timeutils import ensure_utc
@@ -30,6 +30,15 @@ class LoginRequest(BaseModel):
 class PasswordChangeRequest(BaseModel):
     current_password: str
     new_password: str = Field(min_length=16)
+
+
+class PasswordResetRequest(BaseModel):
+    username: str = Field(max_length=128)
+
+
+class PasswordResetSubmission(BaseModel):
+    token: SecretStr
+    new_password: SecretStr
 
 
 class BlockOut(BaseModel):

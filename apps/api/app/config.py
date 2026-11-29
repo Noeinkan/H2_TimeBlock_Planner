@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,6 +10,13 @@ class Settings(BaseSettings):
 
     admin_username: str = "admin"
     admin_password: str = ""
+    recovery_email: str = ""
+    recovery_origin: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_pass: SecretStr = SecretStr("")
+    email_from: str = ""
     tz: str = "Europe/London"
     cookie_secure: bool = True
     db_path: str = "/data/db.sqlite"

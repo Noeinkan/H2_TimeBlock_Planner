@@ -3,7 +3,8 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Cookie, Depends, HTTPException, Request, Response, status
-from sqlmodel import Session
+from sqlalchemy import insert, literal
+from sqlmodel import Session, select
 
 from app.config import Settings
 from app.db import get_session
@@ -56,7 +57,7 @@ def create_session(
     ip: str,
     user_agent: str,
     settings: Settings,
-) -> SessionRecord:
+) -> SessionRecord | None:
     expires = datetime.now(UTC) + timedelta(days=settings.session_days)
     record = SessionRecord(
         user_id=user.id,
@@ -64,10 +65,23 @@ def create_session(
         ip=ip,
         user_agent=user_agent,
     )
-    session.add(record)
+    # A reset can commit after login verifies the old password but before it writes
+    # the session. Only create a session if that password hash is still current.
+    inserted = session.execute(
+        insert(SessionRecord).from_select(
+            ["id", "user_id", "created_at", "expires_at", "ip", "user_agent"],
+            select(
+                literal(record.id),
+                User.id,
+                literal(record.created_at),
+                literal(record.expires_at),
+                literal(ip),
+                literal(user_agent),
+            ).where(User.id == user.id, User.password_hash == user.password_hash),
+        ).returning(SessionRecord.id)
+    ).scalar_one_or_none()
     session.commit()
-    session.refresh(record)
-    return record
+    return record if inserted else None
 
 
 def set_session_cookie(response: Response, session_id: str, settings: Settings) -> None:

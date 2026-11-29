@@ -77,6 +77,16 @@ before deploying. On Windows, use Git Bash or Git for Windows from PowerShell.
 5. Run `bash deploy.sh` from local `main`.
 6. Cron backup: `0 3 * * * /opt/tb/deploy/backups/backup.sh`
 
+### Password recovery
+
+Production sends reset links and password-change alerts only to the owner email
+configured in `deploy/docker-compose.behind-proxy.yml`. Set `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USER`, `SMTP_PASS` and `EMAIL_FROM` in the VPS `.env` with an authenticated
+sender. Use port 587 with STARTTLS or 465 for implicit TLS. Without these settings
+the sign-in page hides password recovery. The first successful installation still
+uses `ADMIN_PASSWORD` to seed an empty database. An existing database uses its
+stored password hash and does not need the bootstrap password.
+
 ### Sanity checks
 
 ```bash

@@ -1,4 +1,14 @@
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Cookie,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
+from sqlalchemy import delete, update
 from sqlmodel import Session, select
 
 from app.auth import (
@@ -15,10 +25,13 @@ from app.auth import (
 )
 from app.config import Settings, get_settings
 from app.db import get_session
-from app.models import SessionRecord, User
+from app.models import PasswordReset, SessionRecord, User
+from app.routers.password_recovery import notify_password_changed, recovery_enabled
+from app.routers.password_recovery import router as recovery_router
 from app.schemas import LoginRequest, PasswordChangeRequest
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+router.include_router(recovery_router)
 
 
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
@@ -35,7 +48,6 @@ def login(
     if not user or not verify_password(body.password, user.password_hash):
         record_login_attempt(ip, False, settings)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-    record_login_attempt(ip, True, settings)
     record = create_session(
         session,
         user,
@@ -43,6 +55,9 @@ def login(
         request.headers.get("user-agent", ""),
         settings,
     )
+    if record is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+    record_login_attempt(ip, True, settings)
     set_session_cookie(response, record.id, settings)
 
 
@@ -69,6 +84,7 @@ def me(user: User = Depends(get_current_user)):
 @router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
 def change_password(
     body: PasswordChangeRequest,
+    background: BackgroundTasks,
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
@@ -77,6 +93,17 @@ def change_password(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Current password incorrect"
         )
-    user.password_hash = hash_password(body.new_password, settings.bcrypt_rounds)
-    session.add(user)
+    if len(body.new_password.encode()) > 72:
+        raise HTTPException(400, "Use at most 72 UTF-8 bytes.")
+    changed = session.execute(
+        update(User)
+        .where(User.id == user.id, User.password_hash == user.password_hash)
+        .values(password_hash=hash_password(body.new_password, settings.bcrypt_rounds))
+        .returning(User.id)
+    ).scalar_one_or_none()
+    if changed is None:
+        raise HTTPException(400, "The password has already changed.")
+    session.execute(delete(PasswordReset).where(PasswordReset.user_id == changed))
     session.commit()
+    if user.username == settings.admin_username and recovery_enabled(settings):
+        background.add_task(notify_password_changed, settings)

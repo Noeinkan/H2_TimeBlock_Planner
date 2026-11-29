@@ -43,6 +43,12 @@ class SessionRecord(SQLModel, table=True):
     user_agent: str = ""
 
 
+class PasswordReset(SQLModel, table=True):
+    user_id: int = Field(primary_key=True, foreign_key="user.id")
+    digest: str = Field(unique=True, index=True)
+    expires_at: datetime
+
+
 class LoginAttempt(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     ip_hash: str = Field(index=True)

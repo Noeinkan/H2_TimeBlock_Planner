@@ -83,6 +83,17 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, password }),
     }),
+  passwordRecoveryStatus: () => request<{ enabled: boolean }>("/api/auth/password-recovery"),
+  requestPasswordRecovery: (username: string) =>
+    request<void>("/api/auth/password-recovery", {
+      method: "POST",
+      body: JSON.stringify({ username }),
+    }),
+  finishPasswordRecovery: (token: string, new_password: string) =>
+    request<void>("/api/auth/password-recovery/complete", {
+      method: "POST",
+      body: JSON.stringify({ token, new_password }),
+    }),
   logout: () => request<void>("/api/auth/logout", { method: "POST" }),
   me: () => request<{ username: string }>("/api/auth/me"),
   changePassword: (current_password: string, new_password: string) =>

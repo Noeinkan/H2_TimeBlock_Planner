@@ -9,6 +9,8 @@ services:
       DB_PATH: /data/db.sqlite
       TZ: Europe/London
       COOKIE_SECURE: "true"
+      RECOVERY_EMAIL: andrea.aita@noeinsolutions.com
+      RECOVERY_ORIGIN: https://planner.noeinsolutions.com
     volumes:
       - tb_data:/data
     networks:
