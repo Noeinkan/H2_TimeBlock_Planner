@@ -22,7 +22,7 @@ export function SidePanel({
   onScheduleInboxItem,
 }: SidePanelProps) {
   return (
-    <aside className="flex flex-col gap-3" aria-label="Day notes and priorities">
+    <aside className="flex flex-col gap-4" aria-label="Day notes and priorities">
       <TopPriorities
         date={date}
         items={bundle.top_priorities}

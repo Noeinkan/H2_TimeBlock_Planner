@@ -131,17 +131,15 @@
     color: var(--brand-text-2);
   }
 
-  /* Glass card: translucent, lit top edge, hairline border. Never blurred. */
+  /* Brand frame (glass.css): a solid white screen inside a see-through white
+     bezel, sitting on the indigo brand surface. Never blurred. */
   .card {
-    background: linear-gradient(180deg, var(--g-highlight), transparent 120px), var(--g-bg);
+    background: var(--brand-raised);
     border: 1px solid var(--g-border);
     border-radius: var(--g-radius-card);
-    box-shadow: inset 0 1px 0 var(--g-highlight), var(--g-shadow);
-    transition: border-color var(--g-ease);
-  }
-  .card:hover,
-  .card:focus-within {
-    border-color: var(--g-border-hi);
+    box-shadow: inset 0 1px 0 var(--g-highlight), 0 0 0 var(--g-bezel-w) var(--g-bezel-fill), var(--brand-card-shadow);
+    outline: 1px solid var(--g-bezel-ring);
+    outline-offset: calc(var(--g-bezel-w) - 1px);
   }
   /* The schedule editor keeps a solid surface: nothing tinted behind the grid. */
   .card.g-editor {
@@ -223,6 +221,7 @@
   }
   .card {
     box-shadow: none !important;
+    outline: none !important;
     break-inside: avoid;
   }
   /* Set per grid from its height so the whole day fits on the page. */

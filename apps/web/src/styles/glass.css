@@ -29,6 +29,14 @@
     --brand-up:       #059669;   /* positive direction         emerald-600 */
     --brand-down:     #DC2626;   /* negative direction         red-600     */
     --brand-info:     #0EA5E9;   /* second aurora glow         sky-500     */
+    /* Brand surface behind the app, as on the Capsar homepage hero. */
+    --brand-hero:     linear-gradient(135deg, #4F46E5, #5B21B6, #4338CA, #2563EB, #4F46E5, #1D4ED8);
+    --brand-hero-base:#4F46E5;   /* solid fallback                indigo-600 */
+    --brand-glow-1:   129, 140, 248;  /* aurora, bare r,g,b       indigo-400 */
+    --brand-glow-2:   167, 139, 250;  /* aurora, bare r,g,b       violet-400 */
+    --brand-vignette: 49, 46, 129;    /* edge deepening, r,g,b    indigo-900 */
+    --brand-bezel-shadow: 0 40px 90px -25px rgba(10, 8, 60, .7);
+    --brand-card-shadow:  0 18px 40px -22px rgba(10, 8, 60, .55);
     --brand-font:     "Inter Variable", ui-sans-serif, system-ui, sans-serif;
     --brand-font-mono:ui-monospace, SFMono-Regular, Consolas, monospace;
 }
@@ -138,24 +146,68 @@
    on these variables; the classes below are the extra surfaces.
    ============================================================================= */
 
-/* Top bar: the only blurred bar. Keeps the header's own flex layout. */
+/* ---- Brand surface (Capsar homepage look) ---------------------------------
+   The page sits on the saturated indigo -> violet -> blue wash, with two soft
+   auroras, an indigo vignette, a faint white dot lattice and a little grain
+   (grain breaks up gradient banding). All still: nothing animates. Every
+   aurora ends on its own colour at alpha 0, never on `transparent`, so it does
+   not go grey as it fades. Text never sits on this surface directly: content
+   lives on solid white screens inside glass bezels (.card, .g-topbar, .g-frame). */
+.tb-brand {
+    background-color: var(--brand-hero-base);
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E"),
+        radial-gradient(circle at center, rgba(255, 255, 255, .13) 1.5px, rgba(255, 255, 255, 0) 2px),
+        radial-gradient(ellipse 120% 75% at 50% 28%, rgba(var(--brand-vignette), 0) 30%, rgba(var(--brand-vignette), .30) 100%),
+        radial-gradient(ellipse 45% 55% at 12% 0%, rgba(var(--brand-glow-1), .30) 0%, rgba(var(--brand-glow-1), .165) 38%, rgba(var(--brand-glow-1), .048) 66%, rgba(var(--brand-glow-1), 0) 100%),
+        radial-gradient(ellipse 40% 55% at 95% 45%, rgba(var(--brand-glow-2), .22) 0%, rgba(var(--brand-glow-2), .121) 38%, rgba(var(--brand-glow-2), .035) 66%, rgba(var(--brand-glow-2), 0) 100%),
+        var(--brand-hero);
+    background-size: 140px 140px, 28px 28px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+    background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+    background-attachment: fixed;
+}
+@media (prefers-reduced-transparency: reduce) {
+    .tb-brand { background-image: none; }
+}
+
+/* The brand frame: a see-through white bezel round a solid white screen.
+   Drawn outside the box (spread shadow + offset outline), so it adds no
+   layout: keep at least 12px between framed boxes. */
+:root {
+    --g-bezel-w:    6px;
+    --g-bezel-fill: rgba(255, 255, 255, .16);
+    --g-bezel-ring: rgba(255, 255, 255, .42);
+}
+@media (prefers-reduced-transparency: reduce) {
+    :root { --g-bezel-fill: rgba(255, 255, 255, .5); --g-bezel-ring: rgba(255, 255, 255, .8); }
+}
+
+/* Top bar: a floating white screen in a bezel. Its frosted fill blurs the
+   brand surface behind it; it is the only blurred bar. */
 .g-topbar {
-    background: var(--g-bg-strong);
-    border-bottom: 1px solid var(--g-border);
-    box-shadow: inset 0 -1px 0 var(--g-highlight);
+    margin: 12px 16px 6px;
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--brand-surface) 94%, transparent);
+    box-shadow: inset 0 1px 0 var(--g-highlight), 0 0 0 var(--g-bezel-w) var(--g-bezel-fill), var(--brand-card-shadow);
+    outline: 1px solid var(--g-bezel-ring);
+    outline-offset: calc(var(--g-bezel-w) - 1px);
     -webkit-backdrop-filter: var(--g-blur);
     backdrop-filter: var(--g-blur);
+}
+@media (max-width: 640px) {
+    .g-topbar { margin: 10px 10px 4px; border-radius: 16px; }
 }
 
 /* Type B: the schedule editor sits on a solid surface — no aurora, no tint. */
 .g-editor { background: var(--brand-raised); }
 
-/* Type C: the sign-in frame. Nothing moves behind it, so no blur. */
+/* Type C: the sign-in frame, same bezel, larger radius as on Capsar. */
 .g-frame {
-    background: linear-gradient(180deg, var(--g-highlight), transparent 140px), var(--g-bg-strong);
-    border: 1px solid var(--g-border-hi);
-    border-radius: 16px;
-    box-shadow: inset 0 1px 0 var(--g-highlight), var(--g-shadow-float);
+    background: var(--brand-surface);
+    border-radius: 24px;
+    box-shadow: 0 0 0 10px var(--g-bezel-fill), var(--brand-bezel-shadow);
+    outline: 1px solid var(--g-bezel-ring);
+    outline-offset: 9px;
 }
 
 /* Type E: menus, dialogs, toasts. */
@@ -177,22 +229,6 @@
 .g-up   { color: var(--brand-up); }
 .g-down { color: var(--brand-down); }
 .g-dim  { color: var(--brand-text-3); }
-
-/* ---- TimeBlock: stronger light glass ---------------------------------------
-   The layer's light defaults (glow ~14%, cards 66% opaque) read as plain white
-   on TimeBlock's near-white canvas. Andrea asked for a visible effect
-   (2026-11-29): a clearer glow and more see-through cards. The fallbacks above
-   still switch all of this off under reduced transparency. */
-:root.g-light {
-    --g-bg:       color-mix(in srgb, var(--brand-raised) 48%, transparent);
-    --g-inset:    color-mix(in srgb, var(--brand-raised) 45%, transparent);
-    --g-aurora-1: color-mix(in srgb, var(--brand-accent) 30%, transparent);
-    --g-aurora-2: color-mix(in srgb, var(--brand-info) 28%, transparent);
-    --g-aurora-3: color-mix(in srgb, var(--brand-up) 16%, transparent);
-}
-@media (prefers-reduced-transparency: reduce) {
-    :root.g-light { --g-bg: var(--brand-raised); --g-inset: var(--brand-surface); }
-}
 
 /* Linear issue rows: glass rows inside the sidebar card, glass mini buttons. */
 .g-row {

@@ -306,7 +306,7 @@ export default function App() {
         {view !== "week" && !bundle && error && <LoadError message={error} onRetry={() => refresh()} />}
         {view !== "week" && !bundle && !error && <DaySkeleton />}
         {view !== "week" && bundle && (
-          <div className={`grid h-full gap-3 lg:grid-cols-[minmax(16rem,22%)_minmax(0,1fr)_minmax(15rem,22%)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4 print:grid-cols-[minmax(0,1fr)_34%] print:grid-rows-none print:gap-3 ${pane === "schedule" ? "grid-rows-[auto_minmax(0,1fr)]" : ""}`}>
+          <div className={`grid h-full gap-4 lg:grid-cols-[minmax(16rem,22%)_minmax(0,1fr)_minmax(15rem,22%)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4 print:grid-cols-[minmax(0,1fr)_34%] print:grid-rows-none print:gap-3 ${pane === "schedule" ? "grid-rows-[auto_minmax(0,1fr)]" : ""}`}>
             <aside aria-label="Linear issues" className={`card min-h-0 min-w-0 flex-col lg:flex print:hidden ${pane === "side" ? "hidden" : "flex"}`}>
               <h2 className="hidden min-h-12 shrink-0 items-center gap-2 border-b border-zinc-100 px-3 text-sm font-semibold text-zinc-900 lg:flex">
                 <ListTodo className="h-4 w-4 text-indigo-600" aria-hidden="true" />
@@ -357,7 +357,7 @@ export default function App() {
               />}
             </div>
             <div
-              className={`scroll-thin min-h-0 overflow-y-auto lg:-mr-2 lg:pr-2 print:block print:overflow-visible ${pane === "schedule" ? "hidden lg:block" : ""}`}
+              className={`scroll-thin min-h-0 overflow-y-auto -m-2 p-2 print:m-0 print:block print:p-0 print:overflow-visible ${pane === "schedule" ? "hidden lg:block" : ""}`}
             >
               <SidePanel
                 date={date}
