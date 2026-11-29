@@ -45,7 +45,8 @@ describe("fitHours", () => {
     const early = block(5, "2026-01-15T05:30:00Z", "2026-01-15T06:00:00Z");
     const late = block(6, "2026-01-15T20:00:00Z", "2026-01-15T21:15:00Z");
     expect(fitHours([early, late], null)).toEqual({ start: 5, end: 22 });
-    expect(fitHours([], 22 * 60 + 10)).toEqual({ start: 7, end: 23 });
+    expect(fitHours([], 22 * 60 + 10)).toEqual({ start: 7, end: 24 });
+    expect(fitHours([], 12 * 60)).toEqual({ start: 7, end: 19 });
   });
 });
 

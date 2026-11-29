@@ -21,6 +21,7 @@ import { dayIndexFromClientX, minutesToY, pxPerMinute, yToMinutes as yToMin } fr
 import { usePointerDrag } from "./usePointerDrag";
 import type { ScheduleGridHandle } from "./ScheduleGrid";
 import type { LinearIssue } from "../../types";
+import { offHoursBands } from "./workHours";
 
 const DEFAULT_START = 5;
 const DEFAULT_END = 23;
@@ -685,9 +686,9 @@ export function MultiDayScheduleGrid({
   return (
     <div className="card g-editor flex min-h-0 min-w-0 flex-1 flex-col p-3 print:overflow-visible">
       <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
-        <h2 className="font-serif text-lg">Schedule</h2>
-        <div className="flex gap-2 text-sm items-center flex-wrap">
-          <div className="flex rounded-lg border border-stone-300 overflow-hidden" role="group" aria-label="Visible days">
+        <h2 className="section-title text-sm">Schedule</h2>
+        <div className="flex gap-2 text-[13px] text-zinc-600 items-center flex-wrap">
+          <div className="segmented" role="group" aria-label="Visible days">
             {(
               [
                 ["day", "Day"],
@@ -700,9 +701,6 @@ export function MultiDayScheduleGrid({
                 type="button"
                 data-testid={`view-${id}`}
                 aria-pressed={activeChoice === id}
-                className={`min-h-10 px-3 py-1 ${
-                  activeChoice === id ? "bg-stone-800 text-white" : "bg-white hover:bg-stone-50"
-                } ${id !== "day" ? "border-l border-stone-300" : ""}`}
                 onClick={() => chooseView(id)}
               >
                 {label}
@@ -711,19 +709,19 @@ export function MultiDayScheduleGrid({
           </div>
           <button
             type="button"
-            className="min-h-10 px-2 py-1 border rounded hover:bg-stone-100"
+            className="btn btn-secondary btn-sm"
             onClick={redraw}
           >
             Redraw from now
           </button>
-          <label className="flex items-center gap-1">
+          <label className="flex items-center gap-1.5 font-medium">
             From
             <input
               type="number"
               min={0}
               max={24}
               value={startHour}
-              className="w-14 min-h-10 border rounded px-1"
+              className="input h-8 w-16 px-2 tabular"
               onChange={(e) => applyStartHour(Number(e.target.value))}
               onBlur={(e) => {
                 const n = Number(e.target.value);
@@ -735,14 +733,14 @@ export function MultiDayScheduleGrid({
               aria-describedby="hour-error"
             />
           </label>
-          <label className="flex items-center gap-1">
+          <label className="flex items-center gap-1.5 font-medium">
             To
             <input
               type="number"
               min={0}
               max={24}
               value={endHour}
-              className="w-14 min-h-10 border rounded px-1"
+              className="input h-8 w-16 px-2 tabular"
               onChange={(e) => applyEndHour(Number(e.target.value))}
               onBlur={(e) => {
                 const n = Number(e.target.value);
@@ -820,8 +818,8 @@ export function MultiDayScheduleGrid({
                 data-testid="day-header"
                 data-date={d}
                 aria-pressed={isAnchor}
-                className={`flex-1 min-w-0 min-h-10 px-0.5 py-1 text-center border-l border-stone-200 ${
-                  isAnchor ? "bg-stone-800 text-white" : "hover:bg-stone-50"
+                className={`g-dayhead flex-1 min-w-0 min-h-10 px-0.5 py-1 text-center border-l border-stone-200 ${
+                  isToday ? "g-dayhead-today" : ""
                 }`}
                 onClick={() => onSelectDate?.(d)}
               >
@@ -836,6 +834,19 @@ export function MultiDayScheduleGrid({
         </div>
 
         <div className="relative" style={{ height: gridHeight }}>
+          {offHoursBands(startHour * 60, endHour * 60).map((band) => (
+            <div
+              key={`off-${band.start}`}
+              aria-hidden
+              data-testid="off-hours"
+              className="g-offhours absolute right-0 pointer-events-none"
+              style={{
+                left: GUTTER,
+                top: minutesToY(band.start, startHour, pxPerMin),
+                height: (band.end - band.start) * pxPerMin,
+              }}
+            />
+          ))}
           {slots.map((m) => (
             <div
               key={m}
@@ -871,7 +882,7 @@ export function MultiDayScheduleGrid({
                   data-testid="day-column"
                   data-date={d}
                   className={`relative flex-1 min-w-0 border-l border-stone-200 ${
-                    d === date ? "bg-amber-50/40" : ""
+                    d === date ? "g-daycol-on" : ""
                   } ${highlight ? "bg-stone-100/80" : ""}`}
                 >
                   {layoutBlocks(blocksOn(d), d).map(({ block, start: startMin, end: endMin, lane, lanes }) => {

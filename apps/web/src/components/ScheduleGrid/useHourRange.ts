@@ -49,7 +49,7 @@ function save(value: Stored) {
   }
 }
 
-/** Smallest whole-hour window covering the working day, the blocks and (today) the current hour. */
+/** Smallest whole-hour window covering the working day, the blocks and (today) the current hour plus the next. */
 export function fitHours(blocks: Block[], nowMinute: number | null): { start: number; end: number } {
   let start = FIT_MIN_START;
   let end = FIT_MIN_END;
@@ -59,8 +59,10 @@ export function fitHours(blocks: Block[], nowMinute: number | null): { start: nu
     end = Math.max(end, Math.ceil(e / 60));
   }
   if (nowMinute != null) {
+    // Keep a full hour after the current one, so in the evening the now line
+    // is not pressed against the bottom edge of the grid.
     start = Math.min(start, Math.floor(nowMinute / 60));
-    end = Math.max(end, Math.ceil((nowMinute + 1) / 60));
+    end = Math.max(end, Math.floor(nowMinute / 60) + 2);
   }
   return { start: Math.max(0, start), end: Math.min(24, end) };
 }

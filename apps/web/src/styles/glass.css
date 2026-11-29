@@ -245,3 +245,24 @@
 }
 .g-mini:hover, .g-mini:focus-visible { background: var(--g-tint-hover); }
 .g-mini:disabled { opacity: .5; }
+
+/* Out of working hours in the calendar grids (before 09:00, from 18:00):
+   a cool slate wash with faint diagonal hatching, under the hour lines and
+   blocks, so evenings read as "off" without hiding anything placed there. */
+.g-offhours {
+    background:
+        repeating-linear-gradient(-45deg, color-mix(in srgb, var(--brand-text-3) 7%, transparent) 0 1px, transparent 1px 8px),
+        color-mix(in srgb, var(--brand-text-3) 10%, transparent);
+}
+
+/* Calendar view day headers: the selected day is the tinted pill colour of the
+   segmented controls (not black), today is marked in the accent colour. */
+.g-dayhead { color: var(--brand-text-2); transition: background var(--g-ease); }
+.g-dayhead:hover, .g-dayhead:focus-visible { background: var(--g-tint-hover); color: var(--brand-text); }
+.g-dayhead[aria-pressed="true"] {
+    background: var(--g-tint-on);
+    color: var(--brand-text);
+    box-shadow: inset 0 -2px 0 var(--brand-accent);
+}
+.g-dayhead-today { color: var(--brand-accent); }
+.g-daycol-on { background: color-mix(in srgb, var(--brand-accent) 4%, transparent); }

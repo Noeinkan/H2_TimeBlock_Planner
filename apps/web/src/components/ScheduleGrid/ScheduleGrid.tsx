@@ -20,6 +20,7 @@ import { useBlockPersistence } from "./useBlockPersistence";
 import { layoutBlocks } from "./overlap";
 import { useHourRange } from "./useHourRange";
 import { usePointerDrag } from "./usePointerDrag";
+import { offHoursBands } from "./workHours";
 
 /** Default length for a click-created block, matching Outlook/Google Calendar. */
 const CLICK_BLOCK_MINUTES = 60;
@@ -175,16 +176,34 @@ export function ScheduleGrid({
   // otherwise the first block.
   const firstBlockMinute = blocks.length ? Math.min(...blocks.map((b) => blockMinutes(b).start)) : null;
   const scrollTarget = nowMinute ?? firstBlockMinute;
-  const scrolledFor = useRef<string | null>(null);
+  // The target sits a third of the way down the visible area, as calendar apps
+  // do. Panels around the grid can still change its height after the first
+  // paint; until the user scrolls, every resize re-applies the target so the
+  // browser's clamp at that first height does not stick.
+  const scrollTargetRef = useRef<number | null>(null);
+  scrollTargetRef.current = scrollTarget == null ? null : toY(scrollTarget);
   useEffect(() => {
     const el = drag.containerRef.current;
-    if (!el || scrolledFor.current === date) return;
-    scrolledFor.current = date;
-    if (scrollTarget == null) return;
-    el.scrollTop = Math.max(0, toY(scrollTarget) - 1.25 * HOUR_HEIGHT_PX);
-    // Only on arrival at a date: later block edits must not yank the scroll.
+    if (!el || scrollTargetRef.current == null) return;
+    const apply = () => {
+      if (scrollTargetRef.current != null) el.scrollTop = Math.max(0, scrollTargetRef.current - el.clientHeight / 3);
+    };
+    apply();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(apply);
+    observer.observe(el);
+    if (contentRef.current) observer.observe(contentRef.current);
+    const userEvents = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const release = () => {
+      observer.disconnect();
+      for (const type of userEvents) el.removeEventListener(type, release);
+    };
+    for (const type of userEvents) el.addEventListener(type, release, { passive: true });
+    return release;
+    // Runs once per date (the component is keyed by date): later block edits
+    // and the ticking clock must not yank the scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, scrollTarget]);
+  }, [date]);
 
   const hourMarks = useMemo(() => {
     const marks: number[] = [];
@@ -334,6 +353,15 @@ export function ScheduleGrid({
             } as React.CSSProperties
           }
         >
+          {offHoursBands(startHour * 60, endHour * 60).map((band) => (
+            <div
+              key={`off-${band.start}`}
+              aria-hidden
+              data-testid="off-hours"
+              className="g-offhours pointer-events-none absolute left-14 right-0"
+              style={{ top: toY(band.start), height: toY(band.end) - toY(band.start) }}
+            />
+          ))}
           {hourMarks.map((m) => (
             <div key={m} aria-hidden>
               <div className="absolute left-14 right-0 border-t border-zinc-200" style={{ top: toY(m) }} />
