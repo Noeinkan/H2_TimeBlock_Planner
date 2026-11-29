@@ -63,7 +63,7 @@ def test_title_edit_is_pending_until_push(auth_client, monkeypatch):
     reset_settings_cache()
 
 
-def test_pull_creates_inbox_item_from_linear(auth_client, monkeypatch):
+def test_pull_leaves_unscheduled_linear_issues_out_of_the_inbox(auth_client, monkeypatch):
     monkeypatch.setenv("LINEAR_API_KEY", "lin_api_test")
     reset_settings_cache()
 
@@ -81,9 +81,9 @@ def test_pull_creates_inbox_item_from_linear(auth_client, monkeypatch):
 
     monkeypatch.setattr("app.services.linear.fetch_updated_assigned", fake_fetch)
     body = auth_client.post("/api/sync/pull").json()
-    assert any("ENG-9" in line for line in body["summary"])
+    assert body["summary"][0] == "Nothing new from Linear."
     day = auth_client.get(f"/api/day/{london_date_str()}").json()
-    assert any(item["external_id"] == "issue-9" for item in day["inbox"])
+    assert not any(item["external_id"] == "issue-9" for item in day["inbox"])
     reset_settings_cache()
 
 

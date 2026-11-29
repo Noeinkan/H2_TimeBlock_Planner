@@ -139,7 +139,6 @@ def _pull_linear(session: Session, user: User, settings: Settings) -> list[str]:
         return [f"Linear: {exc}"]
 
     blocks = _user_blocks(session, user.id)
-    inbox = _user_inbox(session, user.id)
     block_rows = [
         {
             "id": block.id,
@@ -151,22 +150,9 @@ def _pull_linear(session: Session, user: User, settings: Settings) -> list[str]:
         }
         for block in blocks
     ]
-    inbox_rows = [
-        {
-            "id": item.id,
-            "external_provider": item.external_provider or "linear",
-            "external_id": item.external_id,
-            "text": item.text,
-            "triaged": item.triaged_at is not None,
-            "external_url": item.external_url,
-        }
-        for item in inbox
-        if (item.external_provider or "") in ("", "linear")
-    ]
-    # Only pass linear-tagged or untagged rows that already have an external id,
-    # plus we still want updates. Untagged manual inbox items have no external id
-    # and are ignored by apply_linear_pull.
-    result = apply_linear_pull(raw, block_rows, [row for row in inbox_rows if row["external_id"]])
+    # Only scheduled issues are synced: open ones are listed live in the
+    # Linear issues panel, so they are not copied into the Capture Inbox.
+    result = apply_linear_pull(raw, block_rows)
     by_block = {block.id: block for block in blocks}
     for row in result["blocks"]:
         if not row.get("touched"):
@@ -180,32 +166,6 @@ def _pull_linear(session: Session, user: User, settings: Settings) -> list[str]:
             block.status = BlockStatus(row["status"])
         block.linear_remote_updated_at = since
         session.add(block)
-
-    inbox_by_ext = {item.external_id: item for item in inbox if item.external_id}
-    today = get_or_create_day(session, user.id, london_date_str())
-    for row in result["inbox"]:
-        if row.get("new"):
-            session.add(
-                CaptureInboxItem(
-                    day_id=today.id,
-                    text=row["text"],
-                    external_provider="linear",
-                    external_id=row["external_id"],
-                    external_url=row.get("external_url") or "",
-                )
-            )
-            continue
-        if not row.get("touched"):
-            continue
-        item = inbox_by_ext.get(row.get("external_id") or "")
-        if not item:
-            continue
-        item.text = row["text"]
-        if row.get("external_url"):
-            item.external_url = row["external_url"]
-        if row.get("triaged") and item.triaged_at is None:
-            item.triaged_at = utc_now()
-        session.add(item)
 
     newest = since
     for issue in raw:
@@ -357,7 +317,16 @@ def count_pull_pending(session: Session, user: User, settings: Settings) -> int:
             from app.services.linear import fetch_updated_assigned
 
             since = _cursor_value(session, user.id, "linear") or EARLIEST
-            total += len(fetch_updated_assigned(since, settings))
+            scheduled = {
+                block.linear_issue_id
+                for block in _user_blocks(session, user.id)
+                if block.linear_issue_id
+            }
+            total += sum(
+                1
+                for issue in fetch_updated_assigned(since, settings)
+                if issue.get("id") in scheduled
+            )
         except Exception:
             pass
     total += _count_mail(session, user, settings, "gmail")

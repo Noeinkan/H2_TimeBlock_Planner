@@ -14,12 +14,10 @@ def _issue(
     }
 
 
-def test_pull_adds_an_inbox_item_for_a_new_issue():
-    result = apply_linear_pull([_issue()], [], [])
-    assert result["inbox"][0]["new"] is True
-    assert result["inbox"][0]["external_id"] == "i1"
-    assert "ENG-1" in result["inbox"][0]["text"]
-    assert any("inbox" in note for note in result["notes"])
+def test_pull_does_not_copy_unscheduled_issues_into_the_inbox():
+    result = apply_linear_pull([_issue()], [])
+    assert "inbox" not in result
+    assert result["notes"] == ["Nothing new from Linear."]
 
 
 def test_pull_updates_a_clean_block_and_marks_closed_issues():
@@ -33,7 +31,7 @@ def test_pull_updates_a_clean_block_and_marks_closed_issues():
             "linear_dirty": False,
         }
     ]
-    result = apply_linear_pull([_issue(title="New", state="completed")], blocks, [])
+    result = apply_linear_pull([_issue(title="New", state="completed")], blocks)
     assert blocks[0]["title"] == "New"
     assert blocks[0]["status"] == "done"
     assert blocks[0]["touched"] is True
@@ -51,25 +49,10 @@ def test_pull_keeps_dirty_local_edits_and_says_so():
             "linear_dirty": True,
         }
     ]
-    result = apply_linear_pull([_issue(title="Remote title")], blocks, [])
+    result = apply_linear_pull([_issue(title="Remote title")], blocks)
     assert blocks[0]["title"] == "Local title"
     assert any("Kept local changes" in note for note in result["notes"])
     assert not blocks[0].get("touched")
-
-
-def test_pull_triages_inbox_when_linear_closes_the_issue():
-    inbox = [
-        {
-            "external_provider": "linear",
-            "external_id": "i1",
-            "text": "ENG-1 Plan",
-            "triaged": False,
-            "external_url": "",
-        }
-    ]
-    result = apply_linear_pull([_issue(state="canceled")], [], inbox)
-    assert inbox[0]["triaged"] is True
-    assert any("Cleared inbox" in note for note in result["notes"])
 
 
 def test_mail_pull_dedupes_by_message_id():
@@ -97,3 +80,33 @@ def test_push_plan_keeps_the_latest_title_and_orders_ops():
     assert plan[0]["ids"] == [1, 2, 3, 4]
     assert [step["op"] for step in plan[0]["steps"]] == ["title", "comment", "complete"]
     assert plan[0]["steps"][0]["payload"]["title"] == "B"
+
+
+def test_startup_retires_linear_inbox_copies_but_keeps_mail_and_captures():
+    from sqlmodel import Session, select
+
+    from app.db import get_engine, init_db
+    from app.models import CaptureInboxItem, Day, User
+
+    engine = get_engine("sqlite:///:memory:")
+    init_db(engine)
+    with Session(engine) as session:
+        user = User(username="u", password_hash="x")
+        session.add(user)
+        session.commit()
+        day = Day(user_id=user.id, date="2026-11-29")
+        session.add(day)
+        session.commit()
+        for provider, ext in [("linear", "i1"), ("", "i2"), ("gmail", "m1"), ("", "")]:
+            session.add(
+                CaptureInboxItem(day_id=day.id, text=ext or "note",
+                                 external_provider=provider, external_id=ext)
+            )
+        session.commit()
+    init_db(engine)
+    with Session(engine) as session:
+        items = {i.external_id or "note": i for i in session.exec(select(CaptureInboxItem))}
+    assert items["i1"].triaged_at is not None
+    assert items["i2"].triaged_at is not None
+    assert items["m1"].triaged_at is None
+    assert items["note"].triaged_at is None

@@ -46,6 +46,7 @@ def init_db(engine=None, *, settings: Settings | None = None) -> None:
     SQLModel.metadata.create_all(eng)
     _ensure_block_linear_columns(eng)
     _ensure_inbox_external_columns(eng)
+    _retire_linear_inbox_items(eng)
     _ensure_admin(eng, settings or get_settings())
 
 
@@ -86,6 +87,25 @@ def _ensure_inbox_external_columns(engine) -> None:
             ("external_url", "VARCHAR NOT NULL DEFAULT ''"),
         ],
     )
+
+
+def _retire_linear_inbox_items(engine) -> None:
+    """Triage inbox copies of Linear issues left by older Pulls.
+
+    Open issues are listed live in the Linear issues panel, so these copies
+    only duplicated it. Mail items always carry a provider, so a bare
+    external id is an old Linear row. Idempotent: runs on every start.
+    """
+    if not inspect(engine).has_table("captureinboxitem"):
+        return
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE captureinboxitem SET triaged_at = CURRENT_TIMESTAMP "
+                "WHERE triaged_at IS NULL AND (external_provider = 'linear' "
+                "OR (external_provider = '' AND external_id != ''))"
+            )
+        )
 
 
 def _ensure_admin(engine, settings: Settings) -> None:
