@@ -77,7 +77,7 @@ export function Menu({ label, trigger, items }: MenuProps) {
           ref={menuRef}
           role="menu"
           aria-label={label}
-          className="absolute right-0 top-full z-40 mt-1.5 w-60 origin-top-right animate-pop-in rounded-xl border border-zinc-200 bg-white p-1 shadow-pop"
+          className="absolute right-0 top-full z-40 mt-1.5 w-60 origin-top-right g-float p-1"
         >
           {items.map((item, i) =>
             item === null ? (
@@ -88,8 +88,8 @@ export function Menu({ label, trigger, items }: MenuProps) {
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
-                className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm outline-none focus:bg-zinc-100 ${
-                  item.danger ? "text-red-600 hover:bg-red-50 focus:bg-red-50" : "text-zinc-700 hover:bg-zinc-100"
+                className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm outline-none ${
+                  item.danger ? "text-red-600 hover:bg-red-50 focus:bg-red-50" : "g-menu-item text-zinc-700"
                 }`}
                 onClick={() => {
                   setOpen(false);

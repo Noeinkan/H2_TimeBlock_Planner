@@ -1,4 +1,5 @@
 @import "@fontsource-variable/inter";
+@import "./glass.css";
 
 @tailwind base;
 @tailwind components;
@@ -9,11 +10,12 @@
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-zinc-50 font-sans text-zinc-900 antialiased;
+    @apply font-sans antialiased;
+    color: var(--brand-text);
     font-feature-settings: "cv11", "ss01";
   }
   :focus-visible {
-    outline: 2px solid theme("colors.indigo.500");
+    outline: 2px solid var(--brand-accent);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -26,9 +28,13 @@
   }
 }
 
+/* Every surface below is built from the glass-look variables in glass.css. */
 @layer components {
   .btn {
-    @apply inline-flex h-9 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex h-9 select-none items-center justify-center gap-1.5 whitespace-nowrap px-3 text-sm font-medium disabled:pointer-events-none disabled:opacity-50;
+    border-radius: var(--g-radius-ctl);
+    border: 1px solid transparent;
+    transition: background var(--g-ease), border-color var(--g-ease), box-shadow var(--g-ease), transform var(--g-ease), color var(--g-ease);
   }
   .btn-sm {
     @apply h-8 gap-1 px-2.5 text-[13px];
@@ -40,58 +46,148 @@
     @apply w-8;
   }
   .btn-primary {
-    @apply bg-zinc-900 text-white shadow-sm hover:bg-zinc-800;
+    color: var(--brand-on-accent);
+    background: var(--brand-accent);
+    border-color: var(--brand-accent);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+  }
+  .btn-primary:hover,
+  .btn-primary:focus-visible {
+    filter: brightness(1.06);
+    box-shadow: 0 6px 22px var(--g-glow);
+    transform: translateY(-1px);
   }
   .btn-secondary {
-    @apply border border-zinc-200 bg-white text-zinc-800 shadow-sm hover:border-zinc-300 hover:bg-zinc-50;
+    color: var(--brand-text);
+    background: var(--g-inset);
+    border-color: var(--g-border-hi);
+  }
+  .btn-secondary:hover,
+  .btn-secondary:focus-visible {
+    background: var(--g-tint-hover);
   }
   .btn-ghost {
-    @apply text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900;
+    color: var(--brand-text-2);
+    background: transparent;
   }
+  .btn-ghost:hover,
+  .btn-ghost:focus-visible {
+    color: var(--brand-text);
+    background: var(--g-tint-hover);
+  }
+  /* Destructive: secondary shape, red text. */
   .btn-danger {
-    @apply bg-red-600 text-white shadow-sm hover:bg-red-700;
+    color: var(--brand-down);
+    background: var(--g-inset);
+    border-color: color-mix(in srgb, var(--brand-down) 35%, transparent);
+  }
+  .btn-danger:hover,
+  .btn-danger:focus-visible {
+    background: color-mix(in srgb, var(--brand-down) 8%, transparent);
   }
   .btn-danger-ghost {
-    @apply text-red-600 hover:bg-red-50 hover:text-red-700;
+    color: var(--brand-down);
+    background: transparent;
+  }
+  .btn-danger-ghost:hover,
+  .btn-danger-ghost:focus-visible {
+    background: color-mix(in srgb, var(--brand-down) 8%, transparent);
+  }
+  .btn:disabled {
+    transform: none;
+    box-shadow: none;
+    filter: none;
   }
 
   .input {
-    @apply block h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 shadow-sm transition placeholder:text-zinc-400 hover:border-zinc-300 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15;
+    @apply block h-9 w-full px-3 text-sm;
+    color: var(--brand-text);
+    background: var(--g-inset);
+    border: 1px solid var(--g-border-hi);
+    border-radius: var(--g-radius-ctl);
+    transition: border-color var(--g-ease), box-shadow var(--g-ease), background var(--g-ease);
   }
+  .input::placeholder {
+    color: var(--brand-text-3);
+  }
+  .input:hover {
+    border-color: color-mix(in srgb, var(--brand-text) 24%, transparent);
+  }
+  .input:focus,
   .input:focus-visible {
     outline: none;
+    background: var(--brand-raised);
+    border-color: var(--brand-accent);
+    box-shadow: 0 0 0 3px var(--g-tint-on);
   }
   textarea.input {
     @apply h-auto py-2 leading-relaxed;
   }
   .field-label {
-    @apply mb-1.5 block text-[13px] font-medium text-zinc-700;
+    @apply mb-1.5 block text-[13px] font-medium;
+    color: var(--brand-text-2);
   }
 
+  /* Glass card: translucent, lit top edge, hairline border. Never blurred. */
   .card {
-    @apply rounded-xl border border-zinc-200/80 bg-white shadow-card;
+    background: linear-gradient(180deg, var(--g-highlight), transparent 120px), var(--g-bg);
+    border: 1px solid var(--g-border);
+    border-radius: var(--g-radius-card);
+    box-shadow: inset 0 1px 0 var(--g-highlight), var(--g-shadow);
+    transition: border-color var(--g-ease);
+  }
+  .card:hover,
+  .card:focus-within {
+    border-color: var(--g-border-hi);
+  }
+  /* The schedule editor keeps a solid surface: nothing tinted behind the grid. */
+  .card.g-editor {
+    background: var(--brand-raised);
   }
   .section-title {
-    @apply text-[13px] font-semibold tracking-tight text-zinc-900;
+    @apply text-[11px] font-bold uppercase;
+    letter-spacing: 0.7px;
+    color: var(--brand-text);
   }
   .kbd {
-    @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-zinc-200 bg-zinc-50 px-1 font-sans text-[11px] font-medium text-zinc-500;
+    @apply inline-flex h-5 min-w-5 items-center justify-center rounded px-1 font-sans text-[11px] font-medium;
+    color: var(--brand-text-3);
+    background: var(--g-inset);
+    border: 1px solid var(--g-border-hi);
   }
 
+  /* Pill track with a tinted checked pill. */
   .segmented {
-    @apply inline-flex rounded-lg bg-zinc-100 p-0.5;
+    @apply inline-flex gap-0.5;
+    padding: 3px;
+    background: var(--g-inset);
+    border: 1px solid var(--g-border);
+    border-radius: var(--g-radius-pill);
   }
   .segmented > button {
-    @apply h-8 rounded-md px-3 text-[13px] font-medium text-zinc-600 transition hover:text-zinc-900;
+    @apply h-8 px-3 text-[13px] font-semibold;
+    color: var(--brand-text-2);
+    border-radius: var(--g-radius-pill);
+    transition: background var(--g-ease), color var(--g-ease), box-shadow var(--g-ease);
+  }
+  .segmented > button:hover,
+  .segmented > button:focus-visible {
+    color: var(--brand-text);
+    background: var(--g-tint-hover);
   }
   .segmented > button[aria-pressed="true"],
   .segmented > button[aria-selected="true"] {
-    @apply bg-white text-zinc-900 shadow-sm;
+    color: var(--brand-text);
+    background: var(--g-tint-on);
+    box-shadow: inset 0 0 0 1px var(--g-ring-on);
   }
 
   .scroll-thin {
     scrollbar-width: thin;
-    scrollbar-color: theme("colors.zinc.300") transparent;
+    scrollbar-color: var(--g-border-hi) transparent;
   }
 
   /* Diagonal hatching for skipped blocks: reads as "not happening" without

@@ -683,7 +683,7 @@ export function MultiDayScheduleGrid({
   const dragBlock = drag?.blockId != null ? findBlock(drag.blockId)?.block : undefined;
 
   return (
-    <div className="card flex min-h-0 min-w-0 flex-1 flex-col p-3 print:overflow-visible">
+    <div className="card g-editor flex min-h-0 min-w-0 flex-1 flex-col p-3 print:overflow-visible">
       <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
         <h2 className="font-serif text-lg">Schedule</h2>
         <div className="flex gap-2 text-sm items-center flex-wrap">
@@ -943,7 +943,7 @@ export function MultiDayScheduleGrid({
           <div
             ref={dialogRef}
             tabIndex={-1}
-            className="bg-white rounded-lg p-4 sm:p-6 w-full max-w-2xl shadow-xl max-h-[90vh] overflow-y-auto outline-none"
+            className="g-float g-modal p-4 sm:p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto outline-none"
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-block-title"

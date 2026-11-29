@@ -211,7 +211,7 @@ export default function App() {
 
   return (
     <div className="flex h-dvh flex-col print:block print:h-auto">
-      <header className="z-30 border-b border-zinc-200/80 bg-white/90 backdrop-blur print:hidden">
+      <header className="g-topbar z-30 print:hidden">
         <div className="mx-auto flex max-w-[1680px] items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-6">
           <div className="flex shrink-0 items-center gap-2 sm:border-r sm:border-zinc-200 sm:pr-4">
             <LogoMark className="h-7 w-7" />

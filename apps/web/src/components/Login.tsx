@@ -32,8 +32,8 @@ export function Login({ onSuccess }: LoginProps) {
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-[radial-gradient(ellipse_at_top,rgb(224_231_255/0.8),transparent_60%)] p-4">
-      <form onSubmit={submit} className="card w-full max-w-sm p-7 shadow-pop sm:p-8">
+    <div className="flex min-h-dvh items-center justify-center p-4">
+      <form onSubmit={submit} className="g-frame w-full max-w-sm animate-pop-in p-7 sm:p-8">
         <LogoMark className="mb-5 h-10 w-10" />
         <h1 className="text-xl font-semibold tracking-tight text-zinc-900">Welcome back</h1>
         <p className="mb-6 mt-1 text-sm text-zinc-500">Sign in to plan your day.</p>

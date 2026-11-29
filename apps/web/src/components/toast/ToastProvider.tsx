@@ -61,7 +61,7 @@ function ToastView({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
 
   return (
     <div
-      className="pointer-events-auto flex w-full max-w-sm animate-pop-in items-start gap-3 rounded-xl bg-zinc-900 py-2.5 pl-3.5 pr-2 text-sm text-white shadow-pop sm:w-auto sm:min-w-[18rem]"
+      className="pointer-events-auto flex w-full max-w-sm g-float items-start gap-3 py-2.5 pl-3.5 pr-2 text-sm text-zinc-900 sm:w-auto sm:min-w-[18rem]"
       role={toast.kind === "error" ? "alert" : "status"}
     >
       <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${ICON_COLORS[toast.kind]}`} aria-hidden />
@@ -69,7 +69,7 @@ function ToastView({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       {toast.action && (
         <button
           type="button"
-          className="-my-0.5 rounded-md px-2 py-0.5 font-semibold text-indigo-300 hover:bg-white/10 hover:text-indigo-200"
+          className="-my-0.5 rounded-md px-2 py-0.5 font-semibold g-toast-action g-toast-btn"
           onClick={() => {
             toast.action?.onClick();
             onDismiss(toast.id);
@@ -81,7 +81,7 @@ function ToastView({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       <button
         type="button"
         aria-label="Dismiss"
-        className="-my-0.5 flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 hover:bg-white/10 hover:text-white"
+        className="-my-0.5 flex h-6 w-6 items-center justify-center rounded-md g-dim g-toast-btn"
         onClick={() => onDismiss(toast.id)}
       >
         <X className="h-3.5 w-3.5" aria-hidden />
@@ -91,4 +91,4 @@ function ToastView({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
 }
 
 const ICONS = { info: Info, success: CircleCheck, error: CircleAlert };
-const ICON_COLORS = { info: "text-zinc-400", success: "text-emerald-400", error: "text-red-400" };
+const ICON_COLORS = { info: "g-dim", success: "g-up", error: "g-down" };

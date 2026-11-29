@@ -233,7 +233,7 @@ export function ScheduleGrid({
 
   return (
     <section
-      className="card flex h-full min-h-0 flex-col overflow-hidden print:h-auto print:overflow-visible"
+      className="card g-editor flex h-full min-h-0 flex-col overflow-hidden print:h-auto print:overflow-visible"
       aria-label="Schedule"
     >
       <header className="flex items-center justify-between gap-3 border-b border-zinc-100 px-3 py-2.5 sm:px-4 sm:py-3">

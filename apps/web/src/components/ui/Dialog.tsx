@@ -99,7 +99,7 @@ export function Dialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={`flex max-h-[92dvh] w-full animate-pop-in flex-col rounded-t-2xl bg-white shadow-pop outline-none sm:rounded-2xl ${SIZES[size]}`}
+        className={`flex max-h-[92dvh] w-full flex-col g-float g-modal rounded-b-none outline-none sm:rounded-2xl ${SIZES[size]}`}
       >
         <div className="flex items-start justify-between gap-4 px-5 pb-2 pt-5 sm:px-6">
           <div>

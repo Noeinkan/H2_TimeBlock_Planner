@@ -1,0 +1,179 @@
+/* =============================================================================
+   glass-look — the shared glass layer.  Copy this file into the repo as-is.
+
+   EDIT ONLY THE "INPUTS" BLOCK BELOW: map each --brand-* to the app's existing
+   palette (its theme file, its :root vars, its Mantine theme). Prefer pointing at
+   the app's own variables — var(--mantine-color-body), var(--bg-primary) … — over
+   pasting hex, so the app's themes keep working.
+
+   Everything after the inputs is derived. Do not retype those values elsewhere:
+   use the variables.
+
+   Mode: dark by default. The light variant switches on automatically under
+   Mantine's light scheme, or when <html> has class "g-light".
+
+   Deleting this file (and the classes that use it) must bring the old look back.
+   ============================================================================= */
+
+/* ---- INPUTS: fill from the app's palette ---------------------------------- */
+:root {
+    /* TimeBlock: Tailwind zinc + indigo, light only (<html class="g-light">). */
+    --brand-canvas:   #FAFAFA;   /* page background            zinc-50     */
+    --brand-surface:  #FFFFFF;   /* bars, menus                white       */
+    --brand-raised:   #FFFFFF;   /* cards                      white       */
+    --brand-text:     #18181B;   /* primary text               zinc-900    */
+    --brand-text-2:   #52525B;   /* secondary text, labels     zinc-600    */
+    --brand-text-3:   #71717A;   /* tertiary text              zinc-500    */
+    --brand-accent:   #4F46E5;   /* primary action, focus      indigo-600  */
+    --brand-on-accent:#FFFFFF;   /* text on a solid accent button          */
+    --brand-up:       #059669;   /* positive direction         emerald-600 */
+    --brand-down:     #DC2626;   /* negative direction         red-600     */
+    --brand-info:     #0EA5E9;   /* second aurora glow         sky-500     */
+    --brand-font:     "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+    --brand-font-mono:ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+/* ---- DERIVED: dark (default) ---------------------------------------------- */
+:root {
+    --g-bg:          color-mix(in srgb, var(--brand-raised) 58%, transparent);  /* card */
+    --g-bg-strong:   color-mix(in srgb, var(--brand-surface) 74%, transparent); /* bar, menu, modal */
+    --g-inset:       color-mix(in srgb, var(--brand-canvas) 38%, transparent);  /* well, track, input */
+    --g-border:      rgba(255, 255, 255, 0.075);
+    --g-border-hi:   rgba(255, 255, 255, 0.16);
+    --g-highlight:   rgba(255, 255, 255, 0.055);   /* lit top edge + sheen */
+    --g-shadow:      0 10px 32px rgba(0, 0, 0, 0.38);
+    --g-shadow-float:0 18px 48px rgba(0, 0, 0, 0.45);
+    --g-blur:        blur(18px) saturate(160%);
+    --g-aurora-1:    color-mix(in srgb, var(--brand-accent) 15%, transparent);
+    --g-aurora-2:    color-mix(in srgb, var(--brand-info) 13%, transparent);
+    --g-aurora-3:    color-mix(in srgb, var(--brand-up) 9%, transparent);
+
+    /* accent tints — use these, never a new percentage */
+    --g-tint-hover:  color-mix(in srgb, var(--brand-accent) 8%, transparent);
+    --g-tint-menu:   color-mix(in srgb, var(--brand-accent) 14%, transparent);
+    --g-tint-on:     color-mix(in srgb, var(--brand-accent) 18%, transparent);
+    --g-ring-on:     color-mix(in srgb, var(--brand-accent) 45%, transparent);
+    --g-underline:   color-mix(in srgb, var(--brand-accent) 55%, transparent);
+    --g-glow:        color-mix(in srgb, var(--brand-accent) 36%, transparent);
+
+    /* shape and rhythm */
+    --g-radius-card: 14px;
+    --g-radius-well: 12px;
+    --g-radius-ctl:  8px;
+    --g-radius-pill: 999px;
+    --g-gutter:      14px;
+    --g-pad:         12px 16px;
+    --g-ease:        .18s ease;
+}
+
+/* ---- DERIVED: light ------------------------------------------------------- */
+:root[data-mantine-color-scheme="light"],
+:root.g-light {
+    /* in light mode set --brand-surface / --brand-raised to the app's white-ish
+       card colours and --brand-canvas to its page background */
+    --g-bg:          color-mix(in srgb, var(--brand-raised) 66%, transparent);
+    --g-bg-strong:   color-mix(in srgb, var(--brand-surface) 80%, transparent);
+    --g-inset:       color-mix(in srgb, var(--brand-canvas) 60%, transparent);
+    --g-border:      rgba(15, 23, 42, 0.08);
+    --g-border-hi:   rgba(15, 23, 42, 0.16);
+    --g-highlight:   rgba(255, 255, 255, 0.85);
+    --g-shadow:      0 10px 30px rgba(15, 23, 42, 0.08);
+    --g-shadow-float:0 18px 48px rgba(15, 23, 42, 0.16);
+    --g-aurora-1:    color-mix(in srgb, var(--brand-accent) 14%, transparent);
+    --g-aurora-2:    color-mix(in srgb, var(--brand-info) 12%, transparent);
+    --g-aurora-3:    color-mix(in srgb, var(--brand-up) 8%, transparent);
+}
+
+@media (max-width: 768px) {
+    :root { --g-gutter: 8px; --g-blur: blur(10px) saturate(140%); }
+}
+
+/* ---- Base ---------------------------------------------------------------- */
+.g-num { font-variant-numeric: tabular-nums; }
+
+:where(a, button, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid var(--brand-accent);
+    outline-offset: 2px;
+}
+
+/* The backdrop: put .g-backdrop on the scrolling page root (body, AppShell main,
+   or the workspace overlay). It stays put while content scrolls over it. */
+.g-backdrop {
+    background:
+        radial-gradient(1100px 620px at 6% -12%,  var(--g-aurora-1), transparent 62%),
+        radial-gradient(900px 560px  at 104% 4%,  var(--g-aurora-2), transparent 58%),
+        radial-gradient(1000px 700px at 55% 118%, var(--g-aurora-3), transparent 62%),
+        var(--brand-canvas);
+    background-attachment: fixed;
+}
+
+/* ---- Fallbacks: keep both, always ---------------------------------------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root { --g-bg-strong: var(--brand-surface); }
+}
+@media (prefers-reduced-transparency: reduce) {
+    :root {
+        --g-bg:        var(--brand-raised);
+        --g-bg-strong: var(--brand-surface);
+        --g-inset:     var(--brand-surface);
+    }
+    .g-backdrop { background: var(--brand-canvas); }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+    .g-lift:hover, .g-lift:focus-visible { transform: none !important; }
+}
+
+@keyframes g-in {
+    from { opacity: 0; transform: translateY(4px) scale(.99); }
+    to   { opacity: 1; transform: none; }
+}
+
+/* =============================================================================
+   Components used by TimeBlock (from glass-look references/components.md).
+   The app's own .card / .btn-* / .input / .segmented in index.css are rebuilt
+   on these variables; the classes below are the extra surfaces.
+   ============================================================================= */
+
+/* Top bar: the only blurred bar. Keeps the header's own flex layout. */
+.g-topbar {
+    background: var(--g-bg-strong);
+    border-bottom: 1px solid var(--g-border);
+    box-shadow: inset 0 -1px 0 var(--g-highlight);
+    -webkit-backdrop-filter: var(--g-blur);
+    backdrop-filter: var(--g-blur);
+}
+
+/* Type B: the schedule editor sits on a solid surface — no aurora, no tint. */
+.g-editor { background: var(--brand-raised); }
+
+/* Type C: the sign-in frame. Nothing moves behind it, so no blur. */
+.g-frame {
+    background: linear-gradient(180deg, var(--g-highlight), transparent 140px), var(--g-bg-strong);
+    border: 1px solid var(--g-border-hi);
+    border-radius: 16px;
+    box-shadow: inset 0 1px 0 var(--g-highlight), var(--g-shadow-float);
+}
+
+/* Type E: menus, dialogs, toasts. */
+.g-float {
+    background: var(--g-bg-strong);
+    border: 1px solid var(--g-border-hi);
+    border-radius: var(--g-radius-well);
+    box-shadow: inset 0 1px 0 var(--g-highlight), var(--g-shadow-float);
+    -webkit-backdrop-filter: var(--g-blur);
+    backdrop-filter: var(--g-blur);
+    animation: g-in .16s ease-out;
+}
+/* Modals sit on a dark scrim: translucent white turns grey there and drops
+   secondary text under 4.5:1, so the modal panel itself is solid. */
+.g-modal { border-radius: 16px; background: linear-gradient(180deg, var(--g-highlight), transparent 140px), var(--brand-surface); }
+.g-menu-item:hover, .g-menu-item:focus, .g-menu-item:focus-visible { background: var(--g-tint-menu); }
+.g-toast-action { color: var(--brand-accent); }
+.g-toast-btn:hover, .g-toast-btn:focus-visible { background: var(--g-tint-hover); color: var(--brand-text); }
+.g-up   { color: var(--brand-up); }
+.g-down { color: var(--brand-down); }
+.g-dim  { color: var(--brand-text-3); }
