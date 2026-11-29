@@ -38,9 +38,11 @@ npm run lint
 
 ## Ship to production
 
-**Prod URL (no domain):** `http://<vps-host>:8090`
+**Production URL:** https://planner.noeinsolutions.com
 
-The web container in `docker-compose.behind-proxy.yml` publishes host port `8090` → container `:8080` on `0.0.0.0`, so the dashboard is reachable directly via the VPS IP. Port 8080 on the host was already in use by another tool. This is HTTP without TLS — fine for a single-user personal app on a private IP/quick smoke test. Add a reverse proxy (Caddy/Nginx) + domain before sharing the URL with anyone or using it on untrusted networks.
+The shared Hetzner nginx proxy terminates HTTPS and reaches the web container
+over the Docker `edge` network. Only the web service joins that network. The
+API and its existing SQLite volume stay on the private Compose network.
 
 From the repository on local `main`, run:
 
@@ -69,27 +71,20 @@ before deploying. On Windows, use Git Bash or Git for Windows from PowerShell.
    BACKUP_DIR=/var/backups/tb
    ```
 
-4. Open port `8090/tcp` on the VPS firewall (Hetzner often has an external firewall in the cloud console in addition to `ufw` on the host):
-
-   ```bash
-   sudo ufw allow 8090/tcp && sudo ufw reload
-   ```
-
-5. `docker compose -f deploy/docker-compose.behind-proxy.yml up -d --build`
+4. Prepare the shared edge with the `hetzner-site` setup and point the DNS-only
+   `planner.noeinsolutions.com` A record at the VPS. The deploy uses the shared
+   nginx vhost directory, Certbot webroot and certificate renewal hook.
+5. Run `bash deploy.sh` from local `main`.
 6. Cron backup: `0 3 * * * /opt/tb/deploy/backups/backup.sh`
 
 ### Sanity checks
 
 ```bash
-# inside api container (via deploy.sh healthcheck loop)
-docker compose -f deploy/docker-compose.behind-proxy.yml exec api curl -fsS http://localhost:8000/api/healthz
-
-# on host / from your laptop — should both work
-curl -fsS http://127.0.0.1:8090/healthz
-curl -fsS http://<vps-host>:8090/healthz
+curl -fsS https://planner.noeinsolutions.com/healthz
+curl -fsS https://planner.noeinsolutions.com/api/healthz
 ```
 
-Then open `http://<vps-host>:8090` in a browser.
+Then open https://planner.noeinsolutions.com and sign in.
 
 ### Restore
 
@@ -130,7 +125,8 @@ In the block editor `Enter` saves (`Ctrl`/`Cmd`+`Enter` from the notes box) and 
 
 ## Install on a phone
 
-Browsers only allow installing a web app, and keeping data for offline use, on an HTTPS address (or `localhost`). The production URL above is plain HTTP on an IP address, so until the app is served over HTTPS on a domain the install option will not appear and nothing is cached offline. Everything else works as before.
+Open https://planner.noeinsolutions.com on your phone and use the browser's
+install or Add to Home Screen option. The last loaded days are readable offline.
 
 ## Timezone
 

@@ -45,6 +45,10 @@ if [[ "$(git branch --show-current)" != main ]] ||
 fi
 git merge --ff-only "$revision"
 
+if [[ "$COMPOSE_FILE" == docker-compose.behind-proxy.yml ]]; then
+  bash deploy/edge/publish.sh --check
+fi
+
 api_container=$(docker compose -f "deploy/$COMPOSE_FILE" ps -q api)
 if [[ -n "$api_container" ]]; then
   BACKUP_DIR="$BACKUP_DIR" COMPOSE_FILE="$COMPOSE_FILE" bash deploy/backups/backup.sh pre-deploy
@@ -66,7 +70,10 @@ docker compose -f "deploy/$COMPOSE_FILE" up -d --force-recreate --remove-orphans
 
 for i in $(seq 1 30); do
   if docker compose -f "deploy/$COMPOSE_FILE" exec -T api curl -fsS http://localhost:8000/api/healthz >/dev/null 2>&1 \
-    && wget -qO- --timeout=5 --tries=1 http://127.0.0.1:8090/healthz >/dev/null 2>&1; then
+    && docker compose -f "deploy/$COMPOSE_FILE" exec -T web wget -qO- --timeout=5 http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+    if [[ "$COMPOSE_FILE" == docker-compose.behind-proxy.yml ]]; then
+      bash deploy/edge/publish.sh
+    fi
     echo "Healthchecks passed"
     docker compose -f "deploy/$COMPOSE_FILE" ps
     echo "=== Deployed $revision at $(date -Iseconds) ==="
