@@ -177,3 +177,35 @@
 .g-up   { color: var(--brand-up); }
 .g-down { color: var(--brand-down); }
 .g-dim  { color: var(--brand-text-3); }
+
+/* ---- TimeBlock: stronger light glass ---------------------------------------
+   The layer's light defaults (glow ~14%, cards 66% opaque) read as plain white
+   on TimeBlock's near-white canvas. Andrea asked for a visible effect
+   (2026-11-29): a clearer glow and more see-through cards. The fallbacks above
+   still switch all of this off under reduced transparency. */
+:root.g-light {
+    --g-bg:       color-mix(in srgb, var(--brand-raised) 48%, transparent);
+    --g-inset:    color-mix(in srgb, var(--brand-raised) 45%, transparent);
+    --g-aurora-1: color-mix(in srgb, var(--brand-accent) 30%, transparent);
+    --g-aurora-2: color-mix(in srgb, var(--brand-info) 28%, transparent);
+    --g-aurora-3: color-mix(in srgb, var(--brand-up) 16%, transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+    :root.g-light { --g-bg: var(--brand-raised); --g-inset: var(--brand-surface); }
+}
+
+/* Linear issue rows: glass rows inside the sidebar card, glass mini buttons. */
+.g-row {
+    background: linear-gradient(180deg, var(--g-highlight), transparent 60px), var(--g-bg);
+    border: 1px solid var(--g-border-hi);
+    box-shadow: inset 0 1px 0 var(--g-highlight);
+}
+.g-mini {
+    color: var(--brand-text);
+    background: var(--g-inset);
+    border: 1px solid var(--g-border-hi);
+    border-radius: var(--g-radius-ctl);
+    transition: background var(--g-ease);
+}
+.g-mini:hover, .g-mini:focus-visible { background: var(--g-tint-hover); }
+.g-mini:disabled { opacity: .5; }

@@ -231,7 +231,7 @@ function IssueNode({
   return (
     <li style={{ marginLeft: depth ? 12 : 0 }}>
       <div
-        className="cursor-grab rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-sm touch-pan-y hover:border-indigo-200 active:cursor-grabbing"
+        className="g-row cursor-grab rounded-lg px-2 py-1.5 text-sm touch-pan-y hover:border-indigo-200 active:cursor-grabbing"
         data-testid={`linear-issue-${issue.identifier}`}
         onPointerDown={drag.onPointerDown}
         onPointerMove={drag.onPointerMove}
@@ -293,7 +293,7 @@ function IssueNode({
           {issue.team_id && (
             <button
               type="button"
-              className="min-h-8 px-2 text-xs border rounded"
+              className="g-mini min-h-8 px-2 text-xs"
               disabled={busy}
               onClick={() => onStartDraft(issue.id)}
             >
@@ -302,7 +302,7 @@ function IssueNode({
           )}
           <button
             type="button"
-            className="min-h-8 px-2 text-xs border rounded"
+            className="g-mini min-h-8 px-2 text-xs"
             disabled={busy}
             onClick={() => onStartMove(issue.id)}
           >
@@ -311,7 +311,7 @@ function IssueNode({
           {confirmClose === issue.id ? (
             <button
               type="button"
-              className="min-h-8 px-2 text-xs border border-red-300 text-red-700 rounded"
+              className="g-mini min-h-8 px-2 text-xs border-red-300 text-red-700"
               disabled={busy}
               onClick={() => onClose(issue.id)}
             >
@@ -320,7 +320,7 @@ function IssueNode({
           ) : (
             <button
               type="button"
-              className="min-h-8 px-2 text-xs border rounded"
+              className="g-mini min-h-8 px-2 text-xs"
               disabled={busy}
               onClick={() => onAskClose(issue.id)}
             >
@@ -338,13 +338,13 @@ function IssueNode({
             onPointerDown={(event) => event.stopPropagation()}
           >
             <input
-              className="flex-1 min-w-0 border rounded px-2 py-1 text-xs"
+              className="input h-8 flex-1 min-w-0 px-2 py-1 text-xs"
               value={draftTitle}
               onChange={(event) => onDraftTitle(event.target.value)}
               placeholder="Sub-issue title"
               aria-label="Sub-issue title"
             />
-            <button type="submit" className="min-h-8 px-2 text-xs border rounded" disabled={busy}>
+            <button type="submit" className="g-mini min-h-8 px-2 text-xs" disabled={busy}>
               Add
             </button>
             <button type="button" className="min-h-8 px-2 text-xs" onClick={onCancelDraft}>
@@ -355,7 +355,7 @@ function IssueNode({
         {moveId === issue.id && (
           <div className="flex gap-1 mt-1" onPointerDown={(event) => event.stopPropagation()}>
             <select
-              className="flex-1 min-w-0 border rounded px-1 py-1 text-xs"
+              className="input h-8 flex-1 min-w-0 px-1 py-1 text-xs"
               aria-label="New parent"
               value={moveParent}
               onChange={(event) => onMoveParent(event.target.value)}
@@ -371,7 +371,7 @@ function IssueNode({
             </select>
             <button
               type="button"
-              className="min-h-8 px-2 text-xs border rounded"
+              className="g-mini min-h-8 px-2 text-xs"
               disabled={busy || !moveParent}
               onClick={() => onConfirmMove(issue.id)}
             >
