@@ -12,7 +12,7 @@ from app.routers import password_recovery
 from tests.conftest import TEST_PASSWORD, TEST_USER, login
 
 RECOVERY = "/api/auth/password-recovery"
-NEW_PASSWORD = "new-test-password-safe"
+NEW_PASSWORD = "test-pass12!"
 
 
 @pytest.fixture()
@@ -63,6 +63,11 @@ def test_reset_is_single_recipient_single_use_and_revokes_sessions(client, engin
     assert client.post(RECOVERY, json={"username": TEST_USER}).status_code == 204
     assert len(deliveries) == 1
     data = {"token": token, "new_password": NEW_PASSWORD}
+    too_short = client.post(
+        f"{RECOVERY}/complete", json={**data, "new_password": NEW_PASSWORD[:-1]}
+    )
+    assert too_short.status_code == 400
+    assert "at least 12 characters" in too_short.json()["detail"]
     assert client.post(f"{RECOVERY}/complete", json=data).status_code == 204
     assert (
         client.get("/api/auth/me", headers={"Cookie": f"session_id={previous_cookie}"}).status_code

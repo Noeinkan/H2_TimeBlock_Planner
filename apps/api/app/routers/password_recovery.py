@@ -17,7 +17,7 @@ from app.auth import _client_ip, check_rate_limit, clear_session_cookie, record_
 from app.config import Settings, get_settings
 from app.db import get_session, session_scope
 from app.models import PasswordReset, SessionRecord, User
-from app.passwords import hash_password
+from app.passwords import MIN_PASSWORD_LENGTH, hash_password
 from app.schemas import PasswordResetRequest, PasswordResetSubmission
 
 router = APIRouter()
@@ -150,8 +150,10 @@ def complete_reset(
     if not recovery_enabled(settings):
         raise HTTPException(503, "Password recovery is unavailable.")
     password = body.new_password.get_secret_value()
-    if len(password) < 16 or len(password.encode()) > 72:
-        raise HTTPException(400, "Use at least 16 characters and at most 72 UTF-8 bytes.")
+    if len(password) < MIN_PASSWORD_LENGTH or len(password.encode()) > 72:
+        raise HTTPException(
+            400, f"Use at least {MIN_PASSWORD_LENGTH} characters and at most 72 UTF-8 bytes."
+        )
     token = body.token.get_secret_value()
     if len(token) != 43:
         raise HTTPException(400, "This reset link is invalid or expired.")

@@ -85,10 +85,11 @@ def test_logout_revokes_session(client):
 
 
 def test_password_change(auth_client):
+    new_password = "test-pass12!"
     r = auth_client.post(
         "/api/auth/password",
-        json={"current_password": "test-password-16ch", "new_password": "new-password-16chars"},
+        json={"current_password": "test-password-16ch", "new_password": new_password},
     )
     assert r.status_code == 204
     auth_client.post("/api/auth/logout")
-    assert login(auth_client, password="new-password-16chars").status_code == 204
+    assert login(auth_client, password=new_password).status_code == 204

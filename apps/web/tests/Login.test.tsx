@@ -56,7 +56,8 @@ describe("Login", () => {
   it("checks confirmation before submitting a new password", async () => {
     const onBack = vi.fn();
     render(<PasswordRecovery token="test-link" onBack={onBack} />);
-    const password = "new-test-password-safe";
+    const password = "test-pass12!";
+    expect(screen.getByLabelText("New password", { exact: true })).toHaveAttribute("minlength", "12");
     fireEvent.change(screen.getByLabelText("New password", { exact: true }), {
       target: { value: password },
     });

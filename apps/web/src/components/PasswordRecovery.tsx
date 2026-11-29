@@ -3,6 +3,8 @@ import { api, errorMessage } from "../api/client";
 import { clearOfflineData } from "../pwa/clearOfflineData";
 import { LogoMark } from "./ui/LogoMark";
 
+const MIN_PASSWORD_LENGTH = 12;
+
 interface PasswordRecoveryProps {
   token?: string;
   onBack: (completed: boolean) => void;
@@ -59,9 +61,9 @@ export function PasswordRecovery({ token, onBack }: PasswordRecoveryProps) {
                 <div>
                   <label className="field-label" htmlFor="reset-password">New password</label>
                   <input id="reset-password" className="input h-10" type="password" autoFocus
-                    autoComplete="new-password" minLength={16} required value={password}
+                    autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} required value={password}
                     onChange={(event) => setPassword(event.target.value)} />
-                  <p className="mt-1 text-xs text-zinc-500">Use at least 16 characters.</p>
+                  <p className="mt-1 text-xs text-zinc-500">Use at least {MIN_PASSWORD_LENGTH} characters.</p>
                 </div>
                 <div>
                   <label className="field-label" htmlFor="reset-confirm">Confirm new password</label>

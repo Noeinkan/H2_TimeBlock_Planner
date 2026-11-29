@@ -4,6 +4,7 @@ from typing import Annotated, Any
 from pydantic import AfterValidator, BaseModel, Field, SecretStr, field_validator
 
 from app.models import BlockCategory, BlockStatus
+from app.passwords import MIN_PASSWORD_LENGTH
 from app.timeutils import ensure_utc
 
 # SQLite hands datetimes back without a timezone. Serialised as-is they read
@@ -29,7 +30,7 @@ class LoginRequest(BaseModel):
 
 class PasswordChangeRequest(BaseModel):
     current_password: str
-    new_password: str = Field(min_length=16)
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH)
 
 
 class PasswordResetRequest(BaseModel):

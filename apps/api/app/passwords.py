@@ -2,6 +2,8 @@ import bcrypt
 
 from app.config import get_settings
 
+MIN_PASSWORD_LENGTH = 12
+
 
 def hash_password(password: str, rounds: int | None = None) -> str:
     settings = get_settings()
